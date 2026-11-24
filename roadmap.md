@@ -1,4 +1,8 @@
 # Roadmap
+- [x] Check reported use-mobile TypeScript error against current diagnostics — current build OK; no hook modification needed.
+- [x] Verify 430 matching employees from CAI.xlsx and ALY.xlsx have Crédit Agricole disabled and National Bank of Egypt active for salary transfers (429 updated, one already correct); checked all saved records and signed-in profile switches.
+- [ ] Update emp2016 bank activation — awaiting confirmation that the spreadsheet and saved names identify the same employee.
+- [ ] Restore Google Drive connection in this workspace — blocked because connection approval was declined.
 - [x] Complete BLE failure/cancellation cleanup and adapter availability handling; 10 regression tests passed, build OK, signed-in desktop/mobile unsupported status and clean reopen verified without simulated hardware.
 - [x] Add an isolated BLE Central testing module in Site Settings; 7 logic tests passed, signed-in desktop/mobile capability reporting and clean reopen verified, build OK; attendance and routing unchanged.
 - [ ] Verify BLE discovery, GATT read/write and notifications with physical hardware and any installed Android APK — blocked by absence of a Bluetooth adapter/device and installed APK in the test environment.
