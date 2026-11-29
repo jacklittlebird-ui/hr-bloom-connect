@@ -75,31 +75,60 @@ export const SalaryTransfer = () => {
     });
   }, [payrollData, employees, ar]);
 
-  const [bankTab, setBankTab] = useState<TransferBank | 'totals'>('nbe');
+  type TransferTab = Exclude<TransferBank, 'nbe'> | 'nbe_card' | 'nbe_account' | 'totals';
+  const [bankTab, setBankTab] = useState<TransferTab>('nbe_card');
   const bankLabels: Record<TransferBank, string> = {
     nbe: ar ? 'البنك الأهلي' : 'NBE',
     credit_agricole: ar ? 'كريدي أجريكول' : 'Crédit Agricole',
     cash: ar ? 'نقدي' : 'Cash',
   };
   const byBank = (b: TransferBank) => transferData.filter(r => r.transferBank === b);
-  const currentRows = bankTab === 'totals' ? transferData : byBank(bankTab);
+  const hasNbeAccount = (r: { nbeAccount: string }) => !!r.nbeAccount && r.nbeAccount.trim() !== '' && r.nbeAccount !== '-';
+  const nbeCardRows = byBank('nbe').filter(r => !hasNbeAccount(r));
+  const nbeAccountRows = byBank('nbe').filter(hasNbeAccount);
+  const tabLabels: Record<Exclude<TransferTab, 'totals'>, string> = {
+    nbe_card: ar ? 'البنك الأهلي كارت مرتبات' : 'NBE Payroll Card',
+    nbe_account: ar ? 'البنك الأهلي تحويل لرقم حساب' : 'NBE Account Transfer',
+    credit_agricole: bankLabels.credit_agricole,
+    cash: bankLabels.cash,
+  };
+  const currentRows = bankTab === 'totals' ? transferData
+    : bankTab === 'nbe_card' ? nbeCardRows
+    : bankTab === 'nbe_account' ? nbeAccountRows
+    : byBank(bankTab);
   const totalNet = currentRows.reduce((s, e) => s + e.netSalary, 0);
 
   const exportNbe = () => {
-    const rows = byBank('nbe');
+    const rows = nbeCardRows;
     if (!rows.length) return;
     const aoa: (string | number | null)[][] = [[null, null, null, 'المبلغ', 'رقم الموظف']];
     rows.forEach(r => aoa.push([null, null, null, r.netSalary, stripEmpPrefix(r.employeeId)]));
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
-    void writeXlsxRtl(wb, `تحويل_الأهلي_${selectedYear}_${selectedMonth}.xlsx`);
+    void writeXlsxRtl(wb, `تحويل_الأهلي_كارت_${selectedYear}_${selectedMonth}.xlsx`);
   };
 
+  const exportNbeAccount = () => {
+    const rows = nbeAccountRows;
+    if (!rows.length) return;
+    const aoa: (string | number | null)[][] = [[null, 'اسم الموظف', 'المبلغ']];
+    rows.forEach(r => aoa.push([null, r.employeeNameAr, r.netSalary]));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Sheet1');
+    void writeXlsxRtl(wb, `تحويل_الأهلي_حساب_${selectedYear}_${selectedMonth}.xlsx`);
+  };
+
+  const totalGroups = [
+    { key: 'nbe_card', label: tabLabels.nbe_card, rows: nbeCardRows },
+    { key: 'nbe_account', label: tabLabels.nbe_account, rows: nbeAccountRows },
+    { key: 'credit_agricole', label: bankLabels.credit_agricole, rows: byBank('credit_agricole') },
+    { key: 'cash', label: bankLabels.cash, rows: byBank('cash') },
+  ];
+
   const exportTotals = () => {
-    const banks: TransferBank[] = ['nbe', 'credit_agricole', 'cash'];
     const aoa: (string | number)[][] = [[ar ? 'البنك' : 'Bank', ar ? 'عدد الموظفين' : 'Employees', ar ? 'الإجمالي' : 'Total']];
-    banks.forEach(b => { const r = byBank(b); aoa.push([bankLabels[b], r.length, r.reduce((s, e) => s + e.netSalary, 0)]); });
+    totalGroups.forEach(g => aoa.push([g.label, g.rows.length, g.rows.reduce((s, e) => s + e.netSalary, 0)]));
     aoa.push([ar ? 'الإجمالي' : 'Total', transferData.length, transferData.reduce((s, e) => s + e.netSalary, 0)]);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Totals');
@@ -107,14 +136,15 @@ export const SalaryTransfer = () => {
   };
 
   const handleExportExcel = () => {
-    if (bankTab === 'nbe') return exportNbe();
+    if (bankTab === 'nbe_card') return exportNbe();
+    if (bankTab === 'nbe_account') return exportNbeAccount();
     if (bankTab === 'totals') return exportTotals();
     const rowsToExport = currentRows;
     if (!rowsToExport.length) return;
     const monthLabel = months.find(m => m.value === selectedMonth)?.label || selectedMonth;
 
     exportToCSV({
-      title: ar ? `تحويل رواتب ${bankLabels[bankTab]} - ${monthLabel} ${selectedYear}` : `Salary Transfer - ${monthLabel} ${selectedYear}`,
+      title: ar ? `تحويل رواتب ${tabLabels[bankTab]} - ${monthLabel} ${selectedYear}` : `Salary Transfer - ${monthLabel} ${selectedYear}`,
       fileName: `salary_transfer_${bankTab}_${selectedYear}_${selectedMonth}`,
       data: rowsToExport.map(d => ({
         ...d,
@@ -180,15 +210,16 @@ export const SalaryTransfer = () => {
             </div>
             <Button onClick={handleExportExcel} className="gap-2" disabled={!currentRows.length}>
               <FileSpreadsheet className="h-4 w-4" />
-              {ar ? `تصدير ${bankTab === 'totals' ? 'الإجماليات' : bankLabels[bankTab]}` : 'Export Excel'}
+              {ar ? `تصدير ${bankTab === 'totals' ? 'الإجماليات' : tabLabels[bankTab]}` : 'Export Excel'}
             </Button>
           </div>
         </CardContent>
       </Card>
 
-      <Tabs value={bankTab} onValueChange={v => setBankTab(v as TransferBank | 'totals')} dir={isRTL ? 'rtl' : 'ltr'}>
+      <Tabs value={bankTab} onValueChange={v => setBankTab(v as TransferTab)} dir={isRTL ? 'rtl' : 'ltr'}>
         <TabsList className="flex-wrap h-auto">
-          <TabsTrigger value="nbe">{bankLabels.nbe} ({byBank('nbe').length})</TabsTrigger>
+          <TabsTrigger value="nbe_card">{tabLabels.nbe_card} ({nbeCardRows.length})</TabsTrigger>
+          <TabsTrigger value="nbe_account">{tabLabels.nbe_account} ({nbeAccountRows.length})</TabsTrigger>
           <TabsTrigger value="credit_agricole">{bankLabels.credit_agricole} ({byBank('credit_agricole').length})</TabsTrigger>
           <TabsTrigger value="cash">{bankLabels.cash} ({byBank('cash').length})</TabsTrigger>
           <TabsTrigger value="totals">{ar ? 'الإجماليات' : 'Totals'}</TabsTrigger>
@@ -202,11 +233,11 @@ export const SalaryTransfer = () => {
                 <TableHead className={cn(isRTL && "text-right")}>{ar ? 'الإجمالي' : 'Total'}</TableHead>
               </TableRow></TableHeader>
               <TableBody>
-                {(['nbe', 'credit_agricole', 'cash'] as TransferBank[]).map(b => (
-                  <TableRow key={b}>
-                    <TableCell>{bankLabels[b]}</TableCell>
-                    <TableCell>{byBank(b).length}</TableCell>
-                    <TableCell className="font-bold">{byBank(b).reduce((s, e) => s + e.netSalary, 0).toLocaleString()}</TableCell>
+                {totalGroups.map(g => (
+                  <TableRow key={g.key}>
+                    <TableCell>{g.label}</TableCell>
+                    <TableCell>{g.rows.length}</TableCell>
+                    <TableCell className="font-bold">{g.rows.reduce((s, e) => s + e.netSalary, 0).toLocaleString()}</TableCell>
                   </TableRow>
                 ))}
                 <TableRow className="bg-muted/50 font-bold">
