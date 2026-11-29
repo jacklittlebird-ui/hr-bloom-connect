@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { rosterPeriod, currentRosterMonth, rosterCode, rosterTotals, expandRange, type DayFlags } from '@/lib/roster';
 import { cn } from '@/lib/utils';
+import { fetchRosterWorkDays } from '@/lib/fetchRosterAttendance';
 
 const cairoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
 const codeClass: Record<string, string> = {
@@ -31,11 +32,11 @@ export const PortalRoster = () => {
       const map: Record<string, DayFlags> = {};
       const set = (d: string, k: keyof DayFlags) => { (map[d] ||= {})[k] = true; };
       const [att, lv, ms] = await Promise.all([
-        supabase.from('attendance_records').select('date').eq('employee_id', empId).gte('date', period.start).lte('date', period.end),
+        fetchRosterWorkDays([empId], period.start, period.end),
         supabase.from('leave_requests').select('start_date,end_date,status').eq('employee_id', empId).lte('start_date', period.end).gte('end_date', period.start).neq('status', 'rejected'),
         supabase.from('missions').select('date,start_date,end_date,status').eq('employee_id', empId).neq('status', 'rejected'),
       ]);
-      (att.data || []).forEach((r: any) => r.date && set(r.date, 'attended'));
+      att.get(empId)?.forEach(day => set(day, 'attended'));
       (lv.data || []).forEach((r: any) => expandRange(r.start_date, r.end_date, period.start, period.end).forEach(d => set(d, 'leave')));
       (ms.data || []).forEach((r: any) => {
         const from = r.start_date || r.date; if (!from) return;

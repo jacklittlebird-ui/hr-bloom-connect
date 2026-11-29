@@ -1,4 +1,55 @@
+import { getCairoDateString } from './cairoDate';
+
 export type RosterCode = 'W' | 'H' | 'M' | 'X' | '';
+
+export interface RosterAttendanceRecord {
+  id: string;
+  employee_id: string;
+  date: string;
+  check_in: string | null;
+  check_out: string | null;
+  status: string;
+  notes: string | null;
+}
+
+export function shiftRosterDate(day: string, offset: number): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date.toISOString().slice(0, 10);
+}
+
+/** Keep recorded dates; add checkout day only for a separate second shift after a completed same-day shift. */
+export function rosterWorkDays(records: RosterAttendanceRecord[], start: string, end: string): Map<string, Set<string>> {
+  const result = new Map<string, Set<string>>();
+  const add = (employee: string, day: string) => {
+    if (day < start || day > end) return;
+    const days = result.get(employee) || new Set<string>();
+    days.add(day);
+    result.set(employee, days);
+  };
+  const completed = new Map<string, { id: string; inDay: string; outDay: string; inTime: number; outTime: number }[]>();
+  for (const record of records) {
+    add(record.employee_id, record.date);
+    if (!record.check_in || !record.check_out || record.status === 'auto-closed' || record.notes?.includes('[AUTO_CLOSED]')) continue;
+    const inTime = Date.parse(record.check_in);
+    const outTime = Date.parse(record.check_out);
+    if (!Number.isFinite(inTime) || !Number.isFinite(outTime) || outTime <= inTime) continue;
+    const shifts = completed.get(record.employee_id) || [];
+    shifts.push({ id: record.id, inTime, outTime, inDay: getCairoDateString(new Date(inTime)), outDay: getCairoDateString(new Date(outTime)) });
+    completed.set(record.employee_id, shifts);
+  }
+  for (const [employee, shifts] of completed) {
+    for (const night of shifts) {
+      if (night.outDay !== shiftRosterDate(night.inDay, 1)) continue;
+      const previous = shifts.some(day => day.id !== night.id && day.inDay === night.inDay && day.outDay === night.inDay && day.outTime <= night.inTime);
+      if (previous) {
+        add(employee, night.inDay);
+        add(employee, night.outDay);
+      }
+    }
+  }
+  return result;
+}
 
 /** Roster period for month `YYYY-MM`: 26th of previous month → 25th of this month. */
 export function rosterPeriod(month: string): { start: string; end: string; days: string[] } {

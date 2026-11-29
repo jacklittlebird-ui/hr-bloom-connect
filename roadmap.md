@@ -1,4 +1,6 @@
 # Roadmap
+- [ ] Apply shared double-shift overnight W counting to admin, station, employee rosters and allowance day counts without changing attendance evidence or saved payroll.
+- [ ] Audit November roster (26 October–25 November 2026), report missing W employee codes/dates, and verify real roster readback and regression tests.
 - [x] Check reported use-mobile TypeScript error against current diagnostics — current build OK; no hook modification needed.
 - [x] Verify 430 matching employees from CAI.xlsx and ALY.xlsx have Crédit Agricole disabled and National Bank of Egypt active for salary transfers (429 updated, one already correct); checked all saved records and signed-in profile switches.
 - [ ] Update emp2016 bank activation — awaiting confirmation that the spreadsheet and saved names identify the same employee.

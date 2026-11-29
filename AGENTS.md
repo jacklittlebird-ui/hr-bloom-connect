@@ -1,4 +1,5 @@
 # Project rules
+- Roster W dates are derived through `rosterWorkDays` and paginated `fetchRosterWorkDays` across all roster views and allowance counts; boundary shifts use Cairo dates and genuine completed sessions, without inserting attendance rows or rewriting saved payroll.
 - Experimental BLE Central testing is lazy-mounted in Site Settings and owns its own GATT connection/listeners; it must remain isolated from attendance, auth, routing, and persisted data.
 - Sharm allowance date eligibility uses the selected payroll month in `src/lib/sharmAllowance.ts`; closed past months remain runnable without bypassing the bulk-payroll run prerequisite.
 - Employee form PDF downloads use a shared wrapper around the rendered preview in both document entry points; export each existing page separately to preserve current values and pagination without duplicating template logic.

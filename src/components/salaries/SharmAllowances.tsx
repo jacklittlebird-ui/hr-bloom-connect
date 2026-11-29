@@ -11,6 +11,7 @@ import { toast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { fetchAllPages } from '@/lib/fetchAllPages';
 import { rosterPeriod } from '@/lib/roster';
+import { fetchRosterWorkDays } from '@/lib/fetchRosterAttendance';
 import { sharmAllowanceAmount, canRunSharmAllowance, SHARM_DAY_RATE } from '@/lib/sharmAllowance';
 
 interface Row { employeeId: string; code: string; name: string; days: number; amount: number }
@@ -45,8 +46,8 @@ export const SharmAllowances = () => {
       const eligible = emps.filter(e => allowance.has(e.id));
       const days = new Map<string, Set<string>>();
       for (const part of chunk(eligible.map(e => e.id), 200)) {
-        const att = await fetchAllPages<any>((f, t) => supabase.from('attendance_records').select('id, employee_id, date').in('employee_id', part).gte('date', period.start).lte('date', period.end).order('id').range(f, t));
-        att.forEach(a => { if (a.date) (days.get(a.employee_id) || days.set(a.employee_id, new Set()).get(a.employee_id)!).add(a.date); });
+        const att = await fetchRosterWorkDays(part, period.start, period.end);
+        att.forEach((workDays, employee) => days.set(employee, workDays));
       }
       const { data: { user } } = await supabase.auth.getUser();
       const result: Row[] = eligible.map(e => {

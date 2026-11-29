@@ -6,6 +6,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { Employee } from '@/types/employee';
 import { fetchAllPages } from '@/lib/fetchAllPages';
 import { getCairoDateString } from '@/lib/cairoDate';
+import { fetchRosterWorkDays } from '@/lib/fetchRosterAttendance';
 import { compareRoster, rosterPeriod, rosterCode, rosterTotals, currentRosterMonth, expandRange, RosterCode, DayFlags } from '@/lib/roster';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -57,11 +58,11 @@ export function RosterGrid({ employees, stations }: Props) {
       try {
         for (const part of chunk(ids, 200)) {
           const [att, lv, ms] = await Promise.all([
-            fetchAllPages<any>((f, t) => supabase.from('attendance_records').select('id,employee_id,date').in('employee_id', part).gte('date', period.start).lte('date', period.end).order('id').range(f, t)),
+            fetchRosterWorkDays(part, period.start, period.end),
             fetchAllPages<any>((f, t) => supabase.from('leave_requests').select('id,employee_id,start_date,end_date,status').in('employee_id', part).lte('start_date', period.end).gte('end_date', period.start).neq('status', 'rejected').order('id').range(f, t)),
             fetchAllPages<any>((f, t) => supabase.from('missions').select('id,employee_id,date,start_date,end_date,status').in('employee_id', part).neq('status', 'rejected').order('id').range(f, t)),
           ]);
-          att.forEach(r => r.date && set(r.employee_id, r.date, 'attended'));
+          att.forEach((days, employee) => days.forEach(day => set(employee, day, 'attended')));
           lv.forEach(r => expandRange(r.start_date, r.end_date, period.start, period.end).forEach(d => set(r.employee_id, d, 'leave')));
           ms.forEach(r => {
             const from = r.start_date || r.date; if (!from) return;
