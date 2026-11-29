@@ -112,8 +112,8 @@ export const SalaryTransfer = () => {
   const exportNbeAccount = () => {
     const rows = nbeAccountRows;
     if (!rows.length) return;
-    const aoa: (string | number | null)[][] = [[null, 'اسم الموظف', 'المبلغ']];
-    rows.forEach(r => aoa.push([null, r.employeeNameAr, r.netSalary]));
+    const aoa: (string | number | null)[][] = [[null, 'رقم حساب البنك الأهلي', 'اسم الموظف', 'المبلغ']];
+    rows.forEach(r => aoa.push([null, r.nbeAccount, r.employeeNameAr, r.netSalary]));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Sheet1');
     void writeXlsxRtl(wb, `تحويل_الأهلي_حساب_${selectedYear}_${selectedMonth}.xlsx`);
