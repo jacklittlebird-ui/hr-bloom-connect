@@ -15,6 +15,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useReportExport } from '@/hooks/useReportExport';
 import { toast } from '@/hooks/use-toast';
 import { computeWorkMinutes } from '@/lib/attendanceClassification';
+import { fetchMonthlyAttendance } from '@/lib/monthlyAttendance';
 
 const recHoursFromRow = (r: { check_in?: string | null; check_out?: string | null; work_hours?: number | null; work_minutes?: number | null }) =>
   computeWorkMinutes(r as any).minutes / 60;
@@ -143,6 +144,7 @@ export const StationAttendanceReport = () => {
   const [departments, setDepartments] = useState<DepartmentRow[]>([]);
   const [employees, setEmployees] = useState<EmployeeRow[]>([]);
   const [records, setRecords] = useState<AttendanceRow[]>([]);
+  const [workDays, setWorkDays] = useState<Map<string, Set<string>>>(new Map());
 
   // Load stations + departments once
   useEffect(() => {
@@ -175,28 +177,12 @@ export const StationAttendanceReport = () => {
         const empList = (emps as EmployeeRow[]) || [];
         setEmployees(empList);
 
-        // Fetch all attendance records for the month using pagination (.range)
-        const recs: AttendanceRow[] = [];
-        const pageSize = 1000;
-        let from = 0;
-        while (true) {
-          const to = from + pageSize - 1;
-          const { data, error } = await supabase
-            .from('attendance_records')
-            .select('employee_id,date,check_in,check_out,work_hours,work_minutes,status,is_late')
-            .gte('date', startDate)
-            .lte('date', endDate)
-            .order('date', { ascending: true })
-            .order('check_in', { ascending: true, nullsFirst: true })
-            .range(from, to);
-          if (error) throw error;
-          const rows = (data as AttendanceRow[]) || [];
-          recs.push(...rows);
-          if (rows.length < pageSize) break;
-          from += pageSize;
-        }
-        setRecords(recs);
+        const attendance = await fetchMonthlyAttendance(empList.map(e => e.id), startDate, endDate);
+        setRecords(attendance.records);
+        setWorkDays(attendance.workDays);
       } catch (e) {
+        setRecords([]);
+        setWorkDays(new Map());
         console.error('[StationAttendanceReport] load error', e);
         toast({ title: ar ? 'تعذر تحميل البيانات' : 'Failed to load data', variant: 'destructive' });
       } finally {
@@ -258,7 +244,12 @@ export const StationAttendanceReport = () => {
       const weeks = Array.from({ length: weeksCount }, () => 0);
       const weekDays = Array.from({ length: weeksCount }, () => 0);
       let totalHours = 0;
-      let presentDays = 0;
+      const presentDates = workDays.get(emp.id) || new Set<string>();
+      const presentDays = presentDates.size;
+      presentDates.forEach(date => {
+        const w = getWeekOfMonth(date, year, month, weekStart) - 1;
+        if (w >= 0 && w < weeksCount) weekDays[w]++;
+      });
       let lateDays = 0;
       let absentDays = 0;
       recs.forEach(r => {
@@ -270,12 +261,10 @@ export const StationAttendanceReport = () => {
         const w = getWeekOfMonth(r.date, year, month, weekStart) - 1;
         if (w >= 0 && w < weeksCount) {
           weeks[w] += h;
-          if (isPresentLike) weekDays[w]++;
         }
         if (isPresentLike) {
-          presentDays++;
           if (r.is_late) lateDays++;
-        } else if (s === 'absent') {
+        } else if (s === 'absent' && !presentDates.has(r.date)) {
           absentDays++;
         }
       });
@@ -286,7 +275,7 @@ export const StationAttendanceReport = () => {
         totalHours, presentDays, lateDays, absentDays,
       };
     });
-  }, [visibleEmployees, recordsByEmp, weeksCount, year, month, weekStart]);
+  }, [visibleEmployees, recordsByEmp, workDays, weeksCount, year, month, weekStart]);
 
   // Group by station
   const stationGroups = useMemo(() => {

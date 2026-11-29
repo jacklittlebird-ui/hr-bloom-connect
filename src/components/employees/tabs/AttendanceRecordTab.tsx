@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Input } from '@/components/ui/input';
 import { supabase } from '@/integrations/supabase/client';
 import { classifyAttendance } from '@/lib/attendanceClassification';
+import { fetchMonthlyAttendance } from '@/lib/monthlyAttendance';
 
 interface AttendanceRecordTabProps {
   employee: Employee;
@@ -42,21 +43,19 @@ export const AttendanceRecordTab = ({ employee }: AttendanceRecordTabProps) => {
   const [dateTo, setDateTo] = useState(todayStr);
   const [logs, setLogs] = useState<AttendanceLog[]>([]);
   const [loading, setLoading] = useState(false);
+  const [workDates, setWorkDates] = useState<Set<string>>(new Set());
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     const fetchLogs = async () => {
       setLoading(true);
+      setLoadError(false);
+      try {
       const startDate = dateFrom;
       const endDate = dateTo;
 
-      const [attRes, holRes] = await Promise.all([
-        supabase
-          .from('attendance_records')
-          .select('id, date, check_in, check_out, status, work_hours, work_minutes, is_late, notes')
-          .eq('employee_id', employee.id)
-          .gte('date', startDate)
-          .lte('date', endDate)
-          .order('check_in', { ascending: false }),
+      const [attendance, holRes] = await Promise.all([
+        fetchMonthlyAttendance([employee.id], startDate, endDate),
         supabase
           .from('official_holidays')
           .select('id, name_ar, name_en, holiday_date, station_ids')
@@ -64,12 +63,8 @@ export const AttendanceRecordTab = ({ employee }: AttendanceRecordTabProps) => {
           .lte('holiday_date', endDate),
       ]);
 
-      if (attRes.error) {
-        console.error('Error fetching attendance:', attRes.error);
-        setLogs([]);
-        setLoading(false);
-        return;
-      }
+      const attRes = { data: attendance.records };
+      setWorkDates(attendance.workDays.get(employee.id) || new Set());
 
       const attLogs: AttendanceLog[] = (attRes.data || []).map(r => {
         const audit = classifyAttendance(r as any);
@@ -104,6 +99,12 @@ export const AttendanceRecordTab = ({ employee }: AttendanceRecordTabProps) => {
 
       const combined = [...attLogs, ...holidayLogs].sort((a, b) => b.date.localeCompare(a.date));
       setLogs(combined);
+      } catch (error) {
+        console.error('Error fetching attendance:', error);
+        setLogs([]);
+        setWorkDates(new Set());
+        setLoadError(true);
+      }
       setLoading(false);
     };
 
@@ -111,13 +112,14 @@ export const AttendanceRecordTab = ({ employee }: AttendanceRecordTabProps) => {
   }, [employee.id, dateFrom, dateTo]);
 
   const summary = useMemo(() => {
-    const present = logs.filter(l => l.checkIn).length;
+    const present = workDates.size;
     const late = logs.filter(l => l.status === 'late').length;
     return { present, late, absent: 0 };
-  }, [logs]);
+  }, [logs, workDates]);
 
   return (
     <div className="p-6 space-y-6">
+      {loadError && <p role="alert" className="text-destructive">{ar ? 'تعذر تحميل أيام العمل، يرجى المحاولة مجددًا.' : 'Unable to load work days. Please try again.'}</p>}
       {/* Summary Cards */}
       <div className="grid grid-cols-3 gap-4">
         <div className="rounded-xl border-2 border-green-200 bg-green-50 p-4 text-center">

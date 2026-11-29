@@ -13,6 +13,7 @@ import { format } from 'date-fns';
 import { ar as arLocale, enUS } from 'date-fns/locale';
 import { usePortalEmployee } from '@/hooks/usePortalEmployee';
 import { classifyAttendance, formatHM, type ClassifiedAttendance } from '@/lib/attendanceClassification';
+import { fetchMonthlyAttendance } from '@/lib/monthlyAttendance';
 
 interface PortalAttendanceRecord {
   id: string;
@@ -69,11 +70,15 @@ export const PortalAttendance = () => {
   const [dateTo, setDateTo] = useState(todayStr);
   const [filteredRecords, setFilteredRecords] = useState<PortalAttendanceRecord[]>([]);
   const [coveredDates, setCoveredDates] = useState<Set<string>>(new Set());
+  const [workDates, setWorkDates] = useState<Set<string>>(new Set());
+  const [loadError, setLoadError] = useState(false);
   const [auditRow, setAuditRow] = useState<PortalAttendanceRecord | null>(null);
 
   const fetchRecords = useCallback(async () => {
     if (!PORTAL_EMPLOYEE_ID) return;
     setLoading(true);
+    setLoadError(false);
+    try {
 
     // Get employee's station_id to filter holidays correctly
     const { data: empRow } = await supabase
@@ -83,14 +88,8 @@ export const PortalAttendance = () => {
       .maybeSingle();
     const stationId = empRow?.station_id;
 
-    const [attRes, holRes] = await Promise.all([
-      supabase
-        .from('attendance_records')
-        .select('id, date, check_in, check_out, status, work_hours, work_minutes, is_late, notes')
-        .eq('employee_id', PORTAL_EMPLOYEE_ID)
-        .gte('date', dateFrom)
-        .lte('date', dateTo)
-        .order('date', { ascending: false }),
+    const [attendance, holRes] = await Promise.all([
+      fetchMonthlyAttendance([PORTAL_EMPLOYEE_ID], dateFrom, dateTo),
       supabase
         .from('official_holidays')
         .select('id, name_ar, name_en, holiday_date, station_ids')
@@ -98,12 +97,8 @@ export const PortalAttendance = () => {
         .lte('holiday_date', dateTo),
     ]);
 
-    if (attRes.error) {
-      console.error('Portal attendance fetch error:', attRes.error);
-      setFilteredRecords([]);
-      setLoading(false);
-      return;
-    }
+    const attRes = { data: attendance.records };
+    setWorkDates(attendance.workDays.get(PORTAL_EMPLOYEE_ID) || new Set());
 
     if (holRes.error) {
       console.error('Portal official holidays fetch error:', holRes.error);
@@ -268,21 +263,29 @@ export const PortalAttendance = () => {
 
     const all = [...combined, ...emptyLogs].sort((a, b) => b.date.localeCompare(a.date));
     setFilteredRecords(all);
+    } catch (error) {
+      console.error('Portal attendance fetch error:', error);
+      setFilteredRecords([]);
+      setWorkDates(new Set());
+      setCoveredDates(new Set());
+      setLoadError(true);
+    }
     setLoading(false);
   }, [PORTAL_EMPLOYEE_ID, dateFrom, dateTo]);
 
   useEffect(() => { fetchRecords(); }, [fetchRecords]);
 
   const stats = useMemo(() => {
-    let present = 0, late = 0, absent = 0, totalMinutes = 0;
+    const presentDates = new Set(workDates);
+    let late = 0, absent = 0, totalMinutes = 0;
     filteredRecords.forEach(r => {
-      if (r.status === 'present' || r.status === 'late' || r.status === 'auto-closed' || r.status === 'mission') present++;
+      if (r.status === 'mission') presentDates.add(r.date);
       if (r.status === 'late') late++;
-      if (r.status === 'absent') absent++;
+      if (r.status === 'absent' && !workDates.has(r.date)) absent++;
       totalMinutes += (r.workHours * 60) + r.workMinutes;
     });
-    return { present, late, absent, totalHours: Math.floor(totalMinutes / 60), totalMinutes: totalMinutes % 60 };
-  }, [filteredRecords]);
+    return { present: presentDates.size, late, absent, totalHours: Math.floor(totalMinutes / 60), totalMinutes: totalMinutes % 60 };
+  }, [filteredRecords, workDates]);
 
   // Working days = past + today only, excluding Fri/Sat and official holidays
   const localIso = (d: Date) =>
@@ -364,6 +367,7 @@ export const PortalAttendance = () => {
   return (
     <div className="space-y-6">
       <h1 className="text-xl md:text-2xl font-bold">{ar ? 'الحضور والانصراف' : 'Attendance'}</h1>
+      {loadError && <p role="alert" className="text-destructive">{ar ? 'تعذر تحميل أيام العمل، يرجى التحديث.' : 'Unable to load work days. Please refresh.'}</p>}
 
       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
         {[

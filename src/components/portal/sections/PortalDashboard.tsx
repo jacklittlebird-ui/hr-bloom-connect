@@ -16,6 +16,7 @@ import { usePortalEmployee } from '@/hooks/usePortalEmployee';
 import { useEmployeeData } from '@/contexts/EmployeeDataContext';
 import { supabase } from '@/integrations/supabase/client';
 import { getCairoDateString } from '@/lib/cairoDate';
+import { fetchMonthlyAttendance } from '@/lib/monthlyAttendance';
 import { getOrCreateDeviceId, getDeviceMeta } from '@/lib/device';
 import QrScanner from '@/components/attendance/QrScanner';
 import { GpsCheckinButton } from '@/components/portal/GpsCheckinButton';
@@ -207,36 +208,23 @@ export const PortalDashboard = () => {
   const [autoClosedCount, setAutoClosedCount] = useState(0);
   useEffect(() => {
     if (!PORTAL_EMPLOYEE_ID) return;
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = now.getMonth() + 1;
-    const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
-    const endDate = now.toISOString().split('T')[0];
+    const endDate = getCairoDateString();
+    const startDate = `${endDate.slice(0, 7)}-01`;
+    let cancelled = false;
     (async () => {
-       const { data, error } = await supabase
-        .from('attendance_records')
-        .select('id, date, status, is_late, work_hours, work_minutes, check_in, check_out, notes')
-        .eq('employee_id', PORTAL_EMPLOYEE_ID)
-        .gte('date', startDate)
-        .lte('date', endDate)
-        .order('date', { ascending: true });
-      if (error) {
-        console.warn('[PortalDashboard] monthly attendance stats failed:', error);
-        return;
-      }
+      try {
+      const { records: data, workDays } = await fetchMonthlyAttendance([PORTAL_EMPLOYEE_ID], startDate, endDate);
+      if (cancelled) return;
       if (data) {
-        const presentDates = new Set<string>();
+        const presentDates = workDays.get(PORTAL_EMPLOYEE_ID) || new Set<string>();
         let late = 0, absent = 0, totalMins = 0, autoClosed = 0;
         data.forEach((r: any) => {
           const status = String(r.status || '').toLowerCase().replace(/_/g, '-');
           const notes = String(r.notes || '').toLowerCase().replace(/_/g, '-');
           const isAutoClosed = status === 'auto-closed' || /auto[_-]?closed/i.test(notes);
           if (isAutoClosed) autoClosed++;
-          const isMission = status === 'mission';
-          const isPresentDay = !!r.check_in || isAutoClosed || isMission || ['present', 'late', 'early-leave'].includes(status);
-          if (isPresentDay && r.date) presentDates.add(r.date);
           if (r.is_late) late++;
-          if (status === 'absent') absent++;
+          if (status === 'absent' && !presentDates.has(r.date)) absent++;
           // Always include hours when both timestamps exist (covers normal,
           // auto-closed and mission days). Fallback to DB work_minutes/work_hours.
           let mins = 0;
@@ -250,8 +238,12 @@ export const PortalDashboard = () => {
         setMonthlyStats({ present: presentDates.size, late, absent, totalHours: Math.floor(totalMins / 60), totalMinutes: totalMins % 60, overtime: 0 });
         setAutoClosedCount(autoClosed);
       }
+      } catch (error) {
+        console.warn('[PortalDashboard] monthly attendance stats failed:', error);
+      }
     })();
-  }, [PORTAL_EMPLOYEE_ID]);
+    return () => { cancelled = true; };
+  }, [PORTAL_EMPLOYEE_ID, records, attendanceStateVersion]);
   const latestPayroll = useMemo(() => {
     const p = getEmployeePayroll(PORTAL_EMPLOYEE_ID);
     return p[0];
