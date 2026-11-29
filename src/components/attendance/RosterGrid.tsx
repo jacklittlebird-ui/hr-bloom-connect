@@ -40,6 +40,7 @@ export function RosterGrid({ employees, stations }: Props) {
   const [search, setSearch] = useState('');
   const [flags, setFlags] = useState<Record<string, Record<string, DayFlags>>>({});
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => { if (stations && !stations.includes(station)) setStation(stations[0] || ''); }, [stations, station]);
 
@@ -53,6 +54,7 @@ export function RosterGrid({ employees, stations }: Props) {
     (async () => {
       if (!ids.length) { setFlags({}); return; }
       setLoading(true);
+      setLoadError(false);
       const map: Record<string, Record<string, DayFlags>> = {};
       const set = (emp: string, day: string, k: keyof DayFlags) => { ((map[emp] ||= {})[day] ||= {})[k] = true; };
       try {
@@ -70,6 +72,8 @@ export function RosterGrid({ employees, stations }: Props) {
           });
         }
         if (!cancelled) setFlags(map);
+      } catch {
+        if (!cancelled) { setFlags({}); setLoadError(true); }
       } finally { if (!cancelled) setLoading(false); }
     })();
     return () => { cancelled = true; };
@@ -153,8 +157,8 @@ export function RosterGrid({ employees, stations }: Props) {
             </SelectContent>
           </Select>
           <Input className="w-56" value={search} onChange={e => setSearch(e.target.value)} placeholder={ar ? 'بحث بالاسم أو الكود' : 'Search name or code'} />
-          <Button variant="outline" className="gap-2" onClick={exportExcel} disabled={!rows.length}><Download className="h-4 w-4" />Excel</Button>
-          <Button variant="outline" className="gap-2" onClick={() => window.print()}><Printer className="h-4 w-4" />{ar ? 'طباعة' : 'Print'}</Button>
+          <Button variant="outline" className="gap-2" onClick={exportExcel} disabled={!rows.length || loading || loadError}><Download className="h-4 w-4" />Excel</Button>
+          <Button variant="outline" className="gap-2" onClick={() => window.print()} disabled={loading || loadError}><Printer className="h-4 w-4" />{ar ? 'طباعة' : 'Print'}</Button>
         </div>
         <div className="flex flex-wrap gap-3 text-xs pt-2">
           {(['W', 'H', 'M', 'X'] as const).map(c => (
@@ -168,6 +172,8 @@ export function RosterGrid({ employees, stations }: Props) {
       <CardContent>
         {loading ? (
           <div className="flex justify-center p-8"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+        ) : loadError ? (
+          <p role="alert" className="text-center text-destructive p-8">{ar ? 'تعذر تحميل الروستر كاملاً. يرجى إعادة المحاولة.' : 'The complete roster could not be loaded. Please try again.'}</p>
         ) : !rows.length ? (
           <p className="text-center text-muted-foreground p-8">{ar ? 'لا يوجد موظفون' : 'No employees'}</p>
         ) : (

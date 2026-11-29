@@ -18,6 +18,7 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: {
   from: (table: string) => {
     const query = {
       select: () => query, eq: () => query, in: () => query, order: () => query,
+      or: (value: string) => { state.dates.push(['window', value]); return query; },
       gte: (_key: string, value: string) => { state.dates.push(['start', value]); return query; },
       lte: (_key: string, value: string) => { state.dates.push(['end', value]); return query; },
       single: async () => ({ data: { id: 'sharm-station' }, error: null }),
@@ -43,7 +44,7 @@ describe('Sharm selected payroll month', () => {
     expect(run).toBeEnabled();
     fireEvent.click(run);
     await waitFor(() => expect(state.writes).toHaveLength(2));
-    expect(state.dates).toEqual([['start', '2026-09-26'], ['end', '2026-10-25']]);
+    expect(state.dates).toEqual([['window', 'and(date.gte.2026-09-24,date.lte.2026-10-27),and(check_in.gte.2026-09-24T00:00:00Z,check_in.lt.2026-10-27T00:00:00Z)']]);
     expect(state.writes[0]).toEqual({ table: 'living_allowances', payload: [{
       employee_id: 'eligible-employee', amount: 350, allowance_month: '2026-10', status: 'pending', uploaded_by: 'admin-id',
     }] });

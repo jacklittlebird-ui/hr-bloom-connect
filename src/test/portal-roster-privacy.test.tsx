@@ -13,6 +13,8 @@ vi.mock('@/integrations/supabase/client', () => ({
     const query = {
       select: () => query,
       eq: (key: string, value: unknown) => { entry.filters.push([key, value]); return query; },
+      in: (key: string, value: unknown) => { entry.filters.push([key, value]); return query; },
+      or: () => query, order: () => query, range: () => query,
       gte: () => query, lte: () => query, neq: () => query,
       then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(resolve),
     };
@@ -29,7 +31,7 @@ describe('Employee Roster privacy', () => {
     await waitFor(() => expect(state.queries).toHaveLength(3));
     expect(state.queries.map(q => q.table)).toEqual(['attendance_records', 'leave_requests', 'missions']);
     for (const query of state.queries) {
-      expect(query.filters).toContainEqual(['employee_id', 'employee-own-id']);
+      expect(query.filters).toContainEqual(['employee_id', query.table === 'attendance_records' ? ['employee-own-id'] : 'employee-own-id']);
     }
   });
 

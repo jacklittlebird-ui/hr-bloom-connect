@@ -22,12 +22,14 @@ export const PortalRoster = () => {
   const [month, setMonth] = useState(currentRosterMonth(today));
   const [flags, setFlags] = useState<Record<string, DayFlags>>({});
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const period = useMemo(() => rosterPeriod(month), [month]);
 
   useEffect(() => {
     if (!empId) return;
     let cancelled = false;
     setLoading(true);
+    setLoadError(false);
     (async () => {
       const map: Record<string, DayFlags> = {};
       const set = (d: string, k: keyof DayFlags) => { (map[d] ||= {})[k] = true; };
@@ -42,8 +44,10 @@ export const PortalRoster = () => {
         const from = r.start_date || r.date; if (!from) return;
         expandRange(from, r.end_date || r.date, period.start, period.end).forEach(d => set(d, 'mission'));
       });
-      if (!cancelled) { setFlags(map); setLoading(false); }
-    })();
+      if (!cancelled) setFlags(map);
+    })().catch(() => {
+      if (!cancelled) { setFlags({}); setLoadError(true); }
+    }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [empId, period]);
 
@@ -68,7 +72,9 @@ export const PortalRoster = () => {
         ))}
       </div>
       <Card><CardContent className="p-4">
-        {loading ? <p className="text-center text-muted-foreground p-6">{ar ? 'جارٍ التحميل...' : 'Loading...'}</p> : (
+        {loading ? <p className="text-center text-muted-foreground p-6">{ar ? 'جارٍ التحميل...' : 'Loading...'}</p> : loadError ? (
+          <p role="alert" className="text-center text-destructive p-6">{ar ? 'تعذر تحميل الروستر كاملاً. يرجى إعادة المحاولة.' : 'The complete roster could not be loaded. Please try again.'}</p>
+        ) : (
           <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
             {period.days.map((d, i) => (
               <div key={d} className="border rounded-md p-2 text-center">
