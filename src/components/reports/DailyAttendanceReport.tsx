@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -24,6 +24,7 @@ import { WordPreviewDialog } from '@/components/reports/WordPreviewDialog';
 import { toast } from '@/hooks/use-toast';
 import { exportDailyAttendanceExcel } from '@/lib/dailyAttendanceExcel';
 import { computeWorkMinutes } from '@/lib/attendanceClassification';
+import { leaveTypeLabel, leaveStatusLabel, leaveStatusTone, leaveDaysInRange } from '@/lib/leaveReporting';
 
 interface StationRow { id: string; name_ar: string; name_en: string; weekend_days?: number[] | null; }
 interface EmployeeRow { id: string; employee_code: string; name_ar: string; name_en: string; station_id: string | null; department_id: string | null; }
@@ -41,10 +42,6 @@ interface AttendanceRow {
   notes?: string | null;
 }
 interface LeaveRow { employee_id: string; leave_type: string; start_date: string; end_date: string; status?: string; }
-const leaveLabel = (lv: LeaveRow, ar: boolean) => {
-  const base = ar ? (LEAVE_LABEL_AR[lv.leave_type] || lv.leave_type) : (LEAVE_LABEL_EN[lv.leave_type] || lv.leave_type);
-  return lv.status && lv.status !== 'approved' ? `${base} ${ar ? '(لم تُعتمد)' : '(not approved)'}` : base;
-};
 interface MissionRow { employee_id: string; date: string; mission_type: string; hours: number | null; check_in: string | null; check_out: string | null; start_date: string | null; end_date: string | null; }
 interface PermissionRow { employee_id: string; date: string; hours: number | null; permission_type: string; start_time: string | null; end_time: string | null; }
 interface OvertimeRow { employee_id: string; date: string; hours: number; overtime_type: string; }
@@ -52,9 +49,6 @@ interface StampEvent { employee_id: string; scan_time: string; event_type: strin
 interface HolidayRow { holiday_date: string; name_ar: string; name_en: string; station_ids: string[] | null; }
 
 type DayFilter = 'all' | 'present' | 'late' | 'absent';
-
-const LEAVE_LABEL_AR: Record<string, string> = { annual: 'سنوية', sick: 'مرضية', casual: 'عارضة', unpaid: 'بدون أجر', marriage: 'زواج' };
-const LEAVE_LABEL_EN: Record<string, string> = { annual: 'Annual', sick: 'Sick', casual: 'Casual', unpaid: 'Unpaid', marriage: 'Marriage' };
 
 const PIN_KEY = 'attendanceReport.pinSummary';
 const AUTO_CLOSED_RE = /AUTO[_-]?CLOSED/i;
@@ -683,6 +677,70 @@ export const DailyAttendanceReport = ({ allowedStationIds }: { allowedStationIds
     };
   }, [empRows]);
 
+  // One row per leave request of a visible employee: the leave TYPE and its
+  // APPROVAL STATUS are kept as two clearly separate values.
+  const leaveDetails = useMemo(() => {
+    const rangeStart = dateRange[0];
+    const rangeEnd = dateRange[dateRange.length - 1];
+    if (!rangeStart || !rangeEnd) return [];
+    const out = empRows.flatMap(r =>
+      leaves
+        .filter(lv => lv.employee_id === r.employee.id)
+        .map(lv => ({ lv, r }))
+        .filter(({ lv }) => leaveDaysInRange(lv.start_date, lv.end_date, rangeStart, rangeEnd) > 0)
+        .map(({ lv, r }) => ({
+          code: r.employee.employee_code,
+          name: ar ? r.employee.name_ar : r.employee.name_en,
+          station: r.station ? (ar ? r.station.name_ar : r.station.name_en) : (ar ? 'بدون محطة' : 'No Station'),
+          department: r.department ? (ar ? r.department.name_ar : r.department.name_en) : '—',
+          type: leaveTypeLabel(lv.leave_type, ar),
+          from: lv.start_date,
+          to: lv.end_date,
+          fromLabel: format(new Date(lv.start_date + 'T00:00:00'), 'dd/MM/yyyy'),
+          toLabel: format(new Date(lv.end_date + 'T00:00:00'), 'dd/MM/yyyy'),
+          days: leaveDaysInRange(lv.start_date, lv.end_date, rangeStart, rangeEnd),
+          status: leaveStatusLabel(lv.status, ar),
+          rawStatus: String(lv.status || ''),
+        })),
+    );
+    out.sort((a, b) =>
+      (a.station || '').localeCompare(b.station || '', 'ar')
+      || a.code.localeCompare(b.code)
+      || a.from.localeCompare(b.from),
+    );
+    return out;
+  }, [empRows, leaves, dateRange, ar]);
+
+  const leaveExportRows = leaveDetails.map((l, i) => ({
+    _idx: i + 1,
+    name: l.name,
+    code: l.code,
+    station: l.station,
+    department: l.department,
+    type: l.type,
+    from: l.fromLabel,
+    to: l.toLabel,
+    days: l.days,
+    status: l.status,
+  }));
+
+  const leaveExportColumns = [
+    { header: '#', key: '_idx' },
+    { header: ar ? 'الموظف' : 'Employee', key: 'name' },
+    { header: ar ? 'الكود' : 'Code', key: 'code' },
+    { header: ar ? 'المحطة' : 'Station', key: 'station' },
+    { header: ar ? 'القسم' : 'Department', key: 'department' },
+    { header: ar ? 'نوع الإجازة' : 'Leave Type', key: 'type' },
+    { header: ar ? 'من' : 'From', key: 'from' },
+    { header: ar ? 'إلى' : 'To', key: 'to' },
+    { header: ar ? 'عدد الأيام' : 'Days', key: 'days' },
+    { header: ar ? 'حالة الاعتماد' : 'Approval Status', key: 'status' },
+  ];
+
+  const leavesTitle = ar
+    ? `تفاصيل الإجازات — ${format(fromDate, 'dd/MM/yyyy')} → ${format(toDate, 'dd/MM/yyyy')}`
+    : `Leave Details — ${format(fromDate, 'dd/MM/yyyy')} → ${format(toDate, 'dd/MM/yyyy')}`;
+
   // Export: one row per employee, with one block of columns per day (hours / in / out / status code).
   const buildExportRows = () => empRows.map((r, idx) => {
     const row: Record<string, unknown> = {
@@ -708,7 +766,6 @@ export const DailyAttendanceReport = ({ allowedStationIds }: { allowedStationIds
       row[`${dateKey}__hours`] = c.kind === 'none' ? '' : fmtHours(c.hours);
       const extras: string[] = [];
       if (holiday) extras.push((ar ? 'عطلة رسمية: ' : 'Holiday: ') + (ar ? holiday.name_ar : holiday.name_en));
-      if (c.leave) extras.push((ar ? 'إجازة ' : 'Leave ') + leaveLabel(c.leave, ar));
       if (c.mission) { const w = missionWindow(c.mission); extras.push(ar ? `مأمورية${w ? ' ' + w : ''} (${c.mission.hours || 0}س)` : `Mission${w ? ' ' + w : ''} (${c.mission.hours || 0}h)`); }
       if (c.permission) {
         const win = permissionWindow(c.permission);
@@ -723,6 +780,8 @@ export const DailyAttendanceReport = ({ allowedStationIds }: { allowedStationIds
         : c.kind === 'absent' ? (ar ? 'غائب' : 'A')
         : (extras.length ? '' : '—');
       row[`${dateKey}__status`] = [baseStatus, ...extras].filter(Boolean).join(' / ');
+      row[`${dateKey}__leave`] = c.leave ? leaveTypeLabel(c.leave.leave_type, ar) : '';
+      row[`${dateKey}__leave_status`] = c.leave ? leaveStatusLabel(c.leave.status, ar) : '';
     });
     return row;
   });
@@ -748,6 +807,8 @@ export const DailyAttendanceReport = ({ allowedStationIds }: { allowedStationIds
         { header: `${short} ${ar ? 'انصراف' : 'Out'}`, key: `${d}__out` },
         { header: `${short} ${ar ? 'ساعات' : 'Hrs'}`, key: `${d}__hours` },
         { header: `${short} ${ar ? 'حالة' : 'St'}`, key: `${d}__status` },
+        { header: `${short} ${ar ? 'نوع الإجازة' : 'Leave Type'}`, key: `${d}__leave` },
+        { header: `${short} ${ar ? 'حالة الاعتماد' : 'Leave Status'}`, key: `${d}__leave_status` },
       ];
     }),
   ];
@@ -958,7 +1019,8 @@ export const DailyAttendanceReport = ({ allowedStationIds }: { allowedStationIds
                     cells: r.cells.map((c, ci) => {
                       const dow = new Date(dateRange[ci] + 'T00:00:00').getDay();
                       const isOff = isEmpWeekend(r.station?.id || null, dow);
-                      const leaveLbl = c.leave ? leaveLabel(c.leave, ar) : null;
+                      const leaveLbl = c.leave ? leaveTypeLabel(c.leave.leave_type, ar) : null;
+                      const leaveStatusLbl = c.leave ? leaveStatusLabel(c.leave.status, ar) : null;
                       const holiday = getHolidayFor(dateRange[ci], r.station?.id || null);
                       return {
                         in: formatTimeCairo(c.record?.check_in ?? null),
@@ -967,6 +1029,7 @@ export const DailyAttendanceReport = ({ allowedStationIds }: { allowedStationIds
                         kind: c.kind,
                         isOff,
                         leave: leaveLbl,
+                        leaveStatus: leaveStatusLbl,
                         mission: c.mission ? (() => { const w = missionWindow(c.mission); const s = ar ? `${c.mission.hours || 0}س` : `${c.mission.hours || 0}h`; return w ? `${w} (${s})` : s; })() : null,
                         permission: c.permission
                           ? (() => {
@@ -1069,6 +1132,12 @@ export const DailyAttendanceReport = ({ allowedStationIds }: { allowedStationIds
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border bg-sky-50">
                   <Plane className="w-3.5 h-3.5 text-sky-600" aria-hidden />
                   <span className="text-sky-700 font-medium">{ar ? 'إجازة' : 'Leave'}</span>
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border bg-emerald-100">
+                  <span className="text-emerald-800 font-medium">{ar ? 'إجازة معتمدة' : 'Approved leave'}</span>
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border bg-amber-100">
+                  <span className="text-amber-800 font-medium">{ar ? 'إجازة لم تُعتمد' : 'Not approved leave'}</span>
                 </span>
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border bg-purple-50">
                   <Briefcase className="w-3.5 h-3.5 text-purple-600" aria-hidden />
@@ -1224,10 +1293,14 @@ export const DailyAttendanceReport = ({ allowedStationIds }: { allowedStationIds
                             );
                           }
                           if (c.leave) {
-                            const lbl = leaveLabel(c.leave, ar);
                             overlayBadges.push(
-                              <span key="lv" className="inline-flex items-center gap-0.5 px-1 rounded bg-sky-100 text-sky-800 text-[9px] font-semibold" title={ar ? 'إجازة' : 'Leave'}>
-                                <Plane className="w-2.5 h-2.5" aria-hidden />{lbl}
+                              <span key="lv" className="inline-flex items-center gap-0.5 px-1 rounded bg-sky-100 text-sky-800 text-[9px] font-semibold" title={ar ? 'نوع الإجازة' : 'Leave type'}>
+                                <Plane className="w-2.5 h-2.5" aria-hidden />{leaveTypeLabel(c.leave.leave_type, ar)}
+                              </span>
+                            );
+                            overlayBadges.push(
+                              <span key="lvs" className={cn('inline-flex items-center px-1 rounded border text-[9px] font-semibold', leaveStatusTone(c.leave.status))} title={ar ? 'حالة اعتماد الإجازة' : 'Leave approval status'}>
+                                {leaveStatusLabel(c.leave.status, ar)}
                               </span>
                             );
                           }
@@ -1261,13 +1334,17 @@ export const DailyAttendanceReport = ({ allowedStationIds }: { allowedStationIds
                           if (c.kind === 'none') {
                             // No attendance record. If we have a leave/mission/etc., show that prominently.
                             if (c.leave) {
-                              const lbl = leaveLabel(c.leave, ar);
                               return (
                                 <Fragment key={ci}>
-                                  <td colSpan={3} className={cn(baseCell, 'bg-sky-100 text-sky-800 font-semibold')} title={ar ? 'إجازة معتمدة' : 'Approved Leave'}>
-                                    <span className="inline-flex items-center justify-center gap-1">
-                                      <Plane className="w-3.5 h-3.5" aria-hidden />
-                                      {ar ? 'إجازة' : 'Leave'} — {lbl}
+                                  <td colSpan={3} className={cn(baseCell, 'bg-sky-100 text-sky-800 font-semibold')} title={ar ? 'إجازة' : 'Leave'}>
+                                    <span className="inline-flex flex-col items-center justify-center gap-0.5">
+                                      <span className="inline-flex items-center justify-center gap-1">
+                                        <Plane className="w-3.5 h-3.5" aria-hidden />
+                                        {ar ? 'إجازة' : 'Leave'} — {leaveTypeLabel(c.leave.leave_type, ar)}
+                                      </span>
+                                      <span className={cn('rounded border px-1 text-[9px] font-semibold', leaveStatusTone(c.leave.status))}>
+                                        {leaveStatusLabel(c.leave.status, ar)}
+                                      </span>
                                     </span>
                                   </td>
                                 </Fragment>
@@ -1411,6 +1488,77 @@ export const DailyAttendanceReport = ({ allowedStationIds }: { allowedStationIds
                       </td>
                     </tr>
                   </tfoot>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Leave details: type and approval status in their own columns */}
+        {!loading && leaveDetails.length > 0 && (
+          <Card className="overflow-hidden border-2">
+            <CardHeader className="bg-sky-50 border-b">
+              <div className={cn('flex items-center justify-between flex-wrap gap-2', isRTL && 'flex-row-reverse')}>
+                <CardTitle className={cn('flex items-center gap-2 text-base', isRTL && 'flex-row-reverse')}>
+                  <Plane className="w-4 h-4 text-sky-600" aria-hidden />
+                  <span>{ar ? 'تفاصيل الإجازات' : 'Leave Details'}</span>
+                  <Badge variant="secondary">{leaveDetails.length}</Badge>
+                </CardTitle>
+                <div className={cn('flex gap-2', isRTL && 'flex-row-reverse')}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => exportToCSV({ title: leavesTitle, data: leaveExportRows, columns: leaveExportColumns })}
+                  >
+                    <FileText className="w-4 h-4 mr-2" />Excel
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => exportToPDF({ title: leavesTitle, data: leaveExportRows, columns: leaveExportColumns })}
+                  >
+                    <Download className="w-4 h-4 mr-2" />PDF
+                  </Button>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="p-0">
+              <div className="overflow-auto">
+                <table className="w-full text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-muted/50">
+                      <th className="border p-2 text-center">#</th>
+                      <th className="border p-2 text-center">{ar ? 'الكود' : 'Code'}</th>
+                      <th className="border p-2 text-start min-w-[180px]">{ar ? 'الموظف' : 'Employee'}</th>
+                      <th className="border p-2 text-center">{ar ? 'المحطة' : 'Station'}</th>
+                      <th className="border p-2 text-center">{ar ? 'القسم' : 'Department'}</th>
+                      <th className="border p-2 text-center bg-sky-50">{ar ? 'نوع الإجازة' : 'Leave Type'}</th>
+                      <th className="border p-2 text-center">{ar ? 'من' : 'From'}</th>
+                      <th className="border p-2 text-center">{ar ? 'إلى' : 'To'}</th>
+                      <th className="border p-2 text-center">{ar ? 'عدد الأيام' : 'Days'}</th>
+                      <th className="border p-2 text-center bg-sky-50">{ar ? 'حالة الاعتماد' : 'Approval Status'}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {leaveDetails.map((l, i) => (
+                      <tr key={`${l.code}-${l.from}-${l.type}-${i}`} className="hover:bg-muted/30">
+                        <td className="border p-2 text-center text-muted-foreground tabular-nums">{i + 1}</td>
+                        <td className="border p-2 text-center font-mono">{l.code}</td>
+                        <td className="border p-2 whitespace-pre-wrap break-words font-medium">{l.name}</td>
+                        <td className="border p-2 text-center">{l.station}</td>
+                        <td className="border p-2 text-center text-muted-foreground">{l.department}</td>
+                        <td className="border p-2 text-center bg-sky-50/60 font-semibold text-sky-800">{l.type}</td>
+                        <td className="border p-2 text-center tabular-nums">{l.fromLabel}</td>
+                        <td className="border p-2 text-center tabular-nums">{l.toLabel}</td>
+                        <td className="border p-2 text-center tabular-nums font-semibold">{l.days}</td>
+                        <td className="border p-2 text-center">
+                          <span className={cn('inline-block rounded border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap', leaveStatusTone(l.rawStatus))}>
+                            {l.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
                 </table>
               </div>
             </CardContent>

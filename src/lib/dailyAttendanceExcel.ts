@@ -10,6 +10,7 @@ export interface DAExcelCell {
   kind: Kind;
   isOff: boolean;
   leave?: string | null;
+  leaveStatus?: string | null;
   mission?: string | null;
   permission?: string | null;
   overtime?: string | null;
@@ -94,6 +95,14 @@ const fillSolid = (argb: string): ExcelJS.Fill => ({
   type: 'pattern', pattern: 'solid', fgColor: { argb },
 });
 
+// Approval-status colors for the leave columns (approved = green, pending = amber, rejected = red)
+const leaveStatusArgb = (status?: string | null): { fill: string; text: string } => {
+  const key = String(status || '').toLowerCase();
+  if (key === 'approved') return { fill: 'FFD1FAE5', text: 'FF065F46' };
+  if (key === 'rejected') return { fill: 'FFFECACA', text: 'FF991B1B' };
+  return { fill: 'FFFEF3C7', text: 'FF92400E' };
+};
+
 const thinAll: Partial<ExcelJS.Borders> = {
   top: { style: 'thin', color: { argb: C.border } },
   left: { style: 'thin', color: { argb: C.border } },
@@ -117,9 +126,10 @@ export async function exportDailyAttendanceExcel(input: DAExcelInput) {
   });
 
   // Static columns: # | Code | Name | Station | Dept | P | L | A | Hrs   (9 cols)
-  // Then 3 columns per day (In, Out, Hrs)
+  // Then 5 columns per day (In, Out, Hrs, Leave type, Leave status)
   const baseCols = 9;
-  const totalCols = baseCols + dateRange.length * 3;
+  const DAY_COLS = 5;
+  const totalCols = baseCols + dateRange.length * DAY_COLS;
 
   // ---- Title row ----
   ws.mergeCells(1, 1, 1, totalCols);
@@ -178,14 +188,14 @@ export async function exportDailyAttendanceExcel(input: DAExcelInput) {
     c.border = thinAll;
   });
 
-  // Per-day group headers (3 cols each)
+  // Per-day group headers (5 cols each)
   dateRange.forEach((d, i) => {
-    const colStart = baseCols + 1 + i * 3;
+    const colStart = baseCols + 1 + i * DAY_COLS;
     const dObj = new Date(d + 'T00:00:00');
     const dow = dObj.getDay();
     const isOff = isHeaderWeekend(dow);
     const isFri = dow === 5;
-    ws.mergeCells(4, colStart, 4, colStart + 2);
+    ws.mergeCells(4, colStart, 4, colStart + DAY_COLS - 1);
     const head = ws.getCell(4, colStart);
     const dayLabel = dObj.toLocaleDateString(ar ? 'ar-EG' : 'en-GB', { weekday: 'short' });
     const dateLabel = format(dObj, 'dd/MM');
@@ -198,16 +208,19 @@ export async function exportDailyAttendanceExcel(input: DAExcelInput) {
     head.border = isOff ? offSideBorders(thinAll) : thinAll;
 
     // Sub-headers
-    const sub = ar ? ['حضور', 'انصراف', 'س'] : ['In', 'Out', 'H'];
+    const sub = ar
+      ? ['حضور', 'انصراف', 'س', 'نوع الإجازة', 'حالة الاعتماد']
+      : ['In', 'Out', 'H', 'Leave Type', 'Leave Status'];
     sub.forEach((label, j) => {
       const c = ws.getCell(5, colStart + j);
       c.value = label;
-      c.font = { size: 9, color: { argb: 'FF6B7280' } };
-      c.alignment = { horizontal: 'center', vertical: 'middle' };
-      c.fill = fillSolid(isOff ? C.offHead : C.dateHead);
+      const isLeaveCol = j >= 3;
+      c.font = { size: 9, bold: isLeaveCol, color: { argb: isLeaveCol ? C.leaveText : 'FF6B7280' } };
+      c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      c.fill = fillSolid(isLeaveCol ? C.leave : (isOff ? C.offHead : C.dateHead));
       const b: Partial<ExcelJS.Borders> = { ...thinAll };
       if (isOff && j === 0) b.left = { style: 'medium', color: { argb: C.offBar } };
-      if (isOff && j === 2) b.right = { style: 'medium', color: { argb: C.offBar } };
+      if (j === DAY_COLS - 1) b.right = { style: 'medium', color: { argb: isOff ? C.offBar : C.border } };
       c.border = b;
     });
   });
@@ -219,10 +232,12 @@ export async function exportDailyAttendanceExcel(input: DAExcelInput) {
   const widths = [4, 10, 26, 18, 16, 6, 6, 6, 8];
   widths.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
   for (let i = 0; i < dateRange.length; i++) {
-    const colStart = baseCols + 1 + i * 3;
+    const colStart = baseCols + 1 + i * DAY_COLS;
     ws.getColumn(colStart).width = 7;
     ws.getColumn(colStart + 1).width = 7;
     ws.getColumn(colStart + 2).width = 6;
+    ws.getColumn(colStart + 3).width = 14;
+    ws.getColumn(colStart + 4).width = 13;
   }
 
   // ---- Data rows ----
@@ -257,7 +272,7 @@ export async function exportDailyAttendanceExcel(input: DAExcelInput) {
 
     // Day cells
     r.cells.forEach((cell, i) => {
-      const colStart = baseCols + 1 + i * 3;
+      const colStart = baseCols + 1 + i * DAY_COLS;
       // Determine background by status / leave / off
       // Leave/Mission take precedence over an "absent" attendance row so the
       // approved leave/mission is always visible in Excel (matches on-screen behavior).
@@ -271,7 +286,9 @@ export async function exportDailyAttendanceExcel(input: DAExcelInput) {
         labelOverride = (ar ? 'عطلة رسمية' : 'Holiday') + ` — ${cell.holiday}`;
       } else if (cell.leave && !hasAttn) {
         bg = C.leave; textColor = C.leaveText;
-        labelOverride = (ar ? 'إجازة' : 'Leave') + ` — ${cell.leave}`;
+        // Type and approval status live in their own columns, so the merged
+        // status area only needs to say that the day is a leave day.
+        labelOverride = ar ? 'إجازة' : 'Leave';
       } else if (cell.mission && !hasAttn) {
         bg = C.mission; textColor = C.missionText;
         labelOverride = (ar ? 'مأمورية' : 'Mission') + (cell.mission ? ` — ${cell.mission}` : '');
@@ -354,6 +371,25 @@ export async function exportDailyAttendanceExcel(input: DAExcelInput) {
         if (extras.length) {
           cellsTriple[2].note = extras.join('\n');
         }
+      }
+
+      // Dedicated leave columns: type + approval status, always present
+      const lvType = cell.leave || '';
+      const lvStatus = cell.leaveStatus || '';
+      const tone = leaveStatusArgb(cell.leaveStatus);
+      const typeCell = ws.getCell(rowNum, colStart + 3);
+      const statusCell = ws.getCell(rowNum, colStart + 4);
+      [typeCell, statusCell].forEach((cc, j) => {
+        cc.value = j === 0 ? lvType : lvStatus;
+        cc.font = { size: 9, bold: j === 1, color: { argb: lvType ? tone.text : 'FF9CA3AF' } };
+        cc.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        cc.fill = fillSolid(lvType ? tone.fill : (rowTint || C.white));
+        const b: Partial<ExcelJS.Borders> = { ...thinAll };
+        if (cell.isOff && j === 1) b.right = { style: 'medium', color: { argb: C.offBar } };
+        cc.border = b;
+      });
+      if (lvType) {
+        ws.getRow(rowNum).height = Math.max(ws.getRow(rowNum).height || 22, 26);
       }
     });
 
