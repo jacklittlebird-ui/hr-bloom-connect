@@ -252,6 +252,7 @@ export const StationAttendanceReport = () => {
       });
       let lateDays = 0;
       let absentDays = 0;
+      const shiftCount = recs.filter(r => !!r.check_in).length;
       recs.forEach(r => {
         const h = recHoursFromRow(r);
         const s = String(r.status || '').toLowerCase().replace(/_/g, '-');
@@ -272,7 +273,7 @@ export const StationAttendanceReport = () => {
         employee: emp,
         records: recs.sort((a, b) => a.date.localeCompare(b.date)),
         weeks, weekDays,
-        totalHours, presentDays, lateDays, absentDays,
+        totalHours, presentDays, lateDays, absentDays, shiftCount,
       };
     });
   }, [visibleEmployees, recordsByEmp, workDays, weeksCount, year, month, weekStart]);
@@ -322,6 +323,7 @@ export const StationAttendanceReport = () => {
           name: ar ? r.employee.name_ar : r.employee.name_en,
           department: dept ? (ar ? dept.name_ar : dept.name_en) : '—',
           present: r.presentDays,
+          shifts: r.shiftCount,
           late: r.lateDays,
           absent: r.absentDays,
         };
@@ -331,11 +333,11 @@ export const StationAttendanceReport = () => {
       });
       // station subtotal row
       const sub = group.rows.reduce((acc, r) => {
-        acc.present += r.presentDays; acc.late += r.lateDays; acc.absent += r.absentDays;
+        acc.present += r.presentDays; acc.shifts += r.shiftCount; acc.late += r.lateDays; acc.absent += r.absentDays;
         acc.total += r.totalHours;
         for (let i = 0; i < weeksCount; i++) acc.weeks[i] = (acc.weeks[i] || 0) + (r.weeks[i] || 0);
         return acc;
-      }, { present: 0, late: 0, absent: 0, total: 0, weeks: Array.from({ length: weeksCount }, () => 0) as number[] });
+      }, { present: 0, shifts: 0, late: 0, absent: 0, total: 0, weeks: Array.from({ length: weeksCount }, () => 0) as number[] });
       const subRow: Record<string, unknown> = {
         _idx: '',
         station: stName,
@@ -343,6 +345,7 @@ export const StationAttendanceReport = () => {
         name: `${group.rows.length} ${ar ? 'موظف' : 'employees'}`,
         department: '',
         present: sub.present,
+        shifts: sub.shifts,
         late: sub.late,
         absent: sub.absent,
       };
@@ -360,6 +363,7 @@ export const StationAttendanceReport = () => {
     { header: ar ? 'الاسم' : 'Name', key: 'name' },
     { header: ar ? 'القسم' : 'Department', key: 'department' },
     { header: ar ? 'حضور' : 'Present', key: 'present' },
+    { header: ar ? 'عدد الورديات' : 'Shifts', key: 'shifts' },
     { header: ar ? 'تأخير' : 'Late', key: 'late' },
     { header: ar ? 'غياب' : 'Absent', key: 'absent' },
     ...Array.from({ length: weeksCount }, (_, i) => ({
@@ -531,11 +535,11 @@ export const StationAttendanceReport = () => {
         {!loading && stationGroups.map(group => {
           const stName = group.station ? (ar ? group.station.name_ar : group.station.name_en) : (ar ? 'بدون محطة' : 'No Station');
           const sub = group.rows.reduce((acc, r) => {
-            acc.present += r.presentDays; acc.late += r.lateDays; acc.absent += r.absentDays;
+            acc.present += r.presentDays; acc.shifts += r.shiftCount; acc.late += r.lateDays; acc.absent += r.absentDays;
             acc.total += r.totalHours;
             for (let i = 0; i < weeksCount; i++) acc.weeks[i] = (acc.weeks[i] || 0) + (r.weeks[i] || 0);
             return acc;
-          }, { present: 0, late: 0, absent: 0, total: 0, weeks: Array.from({ length: weeksCount }, () => 0) as number[] });
+          }, { present: 0, shifts: 0, late: 0, absent: 0, total: 0, weeks: Array.from({ length: weeksCount }, () => 0) as number[] });
 
           return (
             <Card key={(group.station?.id) || 'none'} className="overflow-hidden border-2">
@@ -564,6 +568,7 @@ export const StationAttendanceReport = () => {
                         <TableHead className="min-w-[200px]">{ar ? 'الاسم' : 'Name'}</TableHead>
                         <TableHead>{ar ? 'القسم' : 'Department'}</TableHead>
                         <TableHead className="text-center">{ar ? 'حضور' : 'Present'}</TableHead>
+                        <TableHead className="text-center">{ar ? 'عدد الورديات' : 'Shifts'}</TableHead>
                         <TableHead className="text-center">{ar ? 'تأخير' : 'Late'}</TableHead>
                         <TableHead className="text-center">{ar ? 'غياب' : 'Absent'}</TableHead>
                         {Array.from({ length: weeksCount }, (_, i) => (
@@ -590,6 +595,7 @@ export const StationAttendanceReport = () => {
                               <TableCell className="font-medium whitespace-pre-wrap break-words">{ar ? r.employee.name_ar : r.employee.name_en}</TableCell>
                               <TableCell className="text-sm text-muted-foreground">{dept ? (ar ? dept.name_ar : dept.name_en) : '—'}</TableCell>
                               <TableCell className="text-center text-green-700 font-semibold">{r.presentDays}</TableCell>
+                              <TableCell className="text-center text-blue-700 font-semibold">{r.shiftCount}</TableCell>
                               <TableCell className="text-center text-amber-600">{r.lateDays}</TableCell>
                               <TableCell className="text-center text-red-600">{r.absentDays}</TableCell>
                               {r.weeks.map((h, i) => (
@@ -613,7 +619,7 @@ export const StationAttendanceReport = () => {
                             </TableRow>
                             {isOpen && (
                               <TableRow key={`${r.employee.id}-details`} className="bg-muted/20 hover:bg-muted/20">
-                                <TableCell colSpan={9 + weeksCount} className="p-4">
+                                <TableCell colSpan={10 + weeksCount} className="p-4">
                                   <div className={cn('flex items-center justify-between mb-3 flex-wrap gap-2', isRTL && 'flex-row-reverse')}>
                                     <div className="font-semibold text-sm">
                                       {ar ? '📋 التفاصيل اليومية' : '📋 Daily Details'} — {r.employee.employee_code} — {ar ? r.employee.name_ar : r.employee.name_en}
@@ -785,6 +791,7 @@ export const StationAttendanceReport = () => {
                       <TableRow className="bg-primary/10 font-bold">
                         <TableCell colSpan={4} className="text-end">{ar ? 'مجموع المحطة' : 'Station Total'}</TableCell>
                         <TableCell className="text-center">{sub.present}</TableCell>
+                        <TableCell className="text-center">{sub.shifts}</TableCell>
                         <TableCell className="text-center">{sub.late}</TableCell>
                         <TableCell className="text-center">{sub.absent}</TableCell>
                         {sub.weeks.map((h, i) => (
