@@ -63,6 +63,14 @@ export function rosterPeriod(month: string): { start: string; end: string; days:
   return { start: days[0], end: days[days.length - 1], days };
 }
 
+/** Calendar month view for `YYYY-MM`: 1st → last day. Display only; allowances keep `rosterPeriod`. */
+export function calendarMonthPeriod(month: string): { start: string; end: string; days: string[] } {
+  const [y, m] = month.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const days = Array.from({ length: last }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
+  return { start: days[0], end: days[days.length - 1], days };
+}
+
 /** Current roster month: after day 25 the period belongs to next month. */
 export function currentRosterMonth(today: string): string {
   const [y, m, d] = today.split('-').map(Number);

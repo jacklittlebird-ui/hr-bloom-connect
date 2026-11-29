@@ -7,13 +7,15 @@ import { Employee } from '@/types/employee';
 import { fetchAllPages } from '@/lib/fetchAllPages';
 import { getCairoDateString } from '@/lib/cairoDate';
 import { fetchRosterWorkDays } from '@/lib/fetchRosterAttendance';
-import { compareRoster, rosterPeriod, rosterCode, rosterTotals, currentRosterMonth, expandRange, RosterCode, DayFlags } from '@/lib/roster';
+import { compareRoster, rosterPeriod, calendarMonthPeriod, rosterCode, rosterTotals, currentRosterMonth, expandRange, RosterCode, DayFlags } from '@/lib/roster';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Download, Loader2, Printer, CalendarRange } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Checkbox } from '@/components/ui/checkbox';
 
 interface Props {
   employees: Employee[];
@@ -36,7 +38,8 @@ export function RosterGrid({ employees, stations }: Props) {
   const today = getCairoDateString();
   const [month, setMonth] = useState(currentRosterMonth(today));
   const [station, setStation] = useState<string>(stations?.[0] || '');
-  const [dept, setDept] = useState('all');
+  const [depts_, setDepts] = useState<string[]>([]);
+  const [calendarView, setCalendarView] = useState(false);
   const [search, setSearch] = useState('');
   const [flags, setFlags] = useState<Record<string, Record<string, DayFlags>>>({});
   const [loading, setLoading] = useState(false);
@@ -44,7 +47,7 @@ export function RosterGrid({ employees, stations }: Props) {
 
   useEffect(() => { if (stations && !stations.includes(station)) setStation(stations[0] || ''); }, [stations, station]);
 
-  const period = useMemo(() => rosterPeriod(month), [month]);
+  const period = useMemo(() => (calendarView ? calendarMonthPeriod(month) : rosterPeriod(month)), [month, calendarView]);
   const scoped = useMemo(() => stations ? employees.filter(e => e.stationLocation === station) : employees, [employees, stations, station]);
   const idsKey = scoped.map(e => e.id).join(',');
   const ids = useMemo(() => (idsKey ? idsKey.split(',') : []), [idsKey]);
@@ -99,7 +102,7 @@ export function RosterGrid({ employees, stations }: Props) {
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return scoped
-      .filter(e => dept === 'all' || e.department === dept)
+      .filter(e => !depts_.length || depts_.includes(e.department))
       .filter(e => !q || [e.nameAr, e.nameEn, e.employeeId].some(v => (v || '').toLowerCase().includes(q)))
       .filter(e => e.status === 'active')
       .sort((a, b) => compareRoster({ ...a, hasRosterAllowance: allowanceIds.has(a.id) }, { ...b, hasRosterAllowance: allowanceIds.has(b.id) }))
@@ -107,7 +110,7 @@ export function RosterGrid({ employees, stations }: Props) {
         const codes: RosterCode[] = period.days.map(d => rosterCode(flags[e.id]?.[d], d, today));
         return { e, codes, totals: rosterTotals(codes) };
       });
-  }, [scoped, dept, search, flags, period, today, allowanceIds]);
+  }, [scoped, depts_, search, flags, period, today, allowanceIds]);
 
   const dayTotals = useMemo(() => period.days.map((_, i) => rosterTotals(rows.map(r => r.codes[i]))), [rows, period]);
   const grand = useMemo(() => rows.reduce((a, r) => ({ W: a.W + r.totals.W, H: a.H + r.totals.H, M: a.M + r.totals.M, X: a.X + r.totals.X }), { W: 0, H: 0, M: 0, X: 0 }), [rows]);
@@ -128,7 +131,7 @@ export function RosterGrid({ employees, stations }: Props) {
     if (isRTL) ws['!views'] = [{ RTL: true } as any];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Roster');
-    void writeXlsxRtl(wb, `Roster-${station || 'station'}-${month}.xlsx`);
+    void writeXlsxRtl(wb, `Roster-${station || 'station'}-${month}${calendarView ? '-monthly' : ''}.xlsx`);
   };
 
   return (
@@ -149,13 +152,30 @@ export function RosterGrid({ employees, stations }: Props) {
               <SelectContent>{stations.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
             </Select>
           )}
-          <Select value={dept} onValueChange={setDept}>
-            <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{ar ? 'كل الأقسام' : 'All departments'}</SelectItem>
-              {depts.map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
-            </SelectContent>
-          </Select>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" className={cn('w-48 justify-between', depts_.length > 0 && 'border-primary')}>
+                <span className="truncate">{depts_.length === 0 ? (ar ? 'كل الأقسام' : 'All departments') : depts_.length === 1 ? depts_[0] : (ar ? `${depts_.length} أقسام` : `${depts_.length} departments`)}</span>
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-80 max-w-[90vw] p-2" align={isRTL ? 'end' : 'start'}>
+              <div className="flex items-center justify-between pb-2 border-b mb-1">
+                <span className="text-xs text-muted-foreground">{ar ? 'الأقسام' : 'Departments'}</span>
+                {depts_.length > 0 && <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => setDepts([])}>{ar ? 'مسح' : 'Clear'}</Button>}
+              </div>
+              <div className="max-h-72 overflow-y-auto">
+                {depts.map(d => (
+                  <label key={d} className="flex items-center gap-2 rounded px-2 py-1.5 text-sm cursor-pointer hover:bg-muted">
+                    <Checkbox checked={depts_.includes(d)} onCheckedChange={() => setDepts(l => l.includes(d) ? l.filter(x => x !== d) : [...l, d])} />
+                    <span className="whitespace-pre-wrap break-words">{d}</span>
+                  </label>
+                ))}
+              </div>
+            </PopoverContent>
+          </Popover>
+          <Button variant={calendarView ? 'default' : 'outline'} className="gap-2" onClick={() => setCalendarView(v => !v)}>
+            <CalendarRange className="h-4 w-4" />{calendarView ? (ar ? 'عرض الروستر العادي' : 'Standard roster') : (ar ? 'عرض شهري' : 'Monthly view')}
+          </Button>
           <Input className="w-56" value={search} onChange={e => setSearch(e.target.value)} placeholder={ar ? 'بحث بالاسم أو الكود' : 'Search name or code'} />
           <Button variant="outline" className="gap-2" onClick={exportExcel} disabled={!rows.length || loading || loadError}><Download className="h-4 w-4" />Excel</Button>
           <Button variant="outline" className="gap-2" onClick={() => window.print()} disabled={loading || loadError}><Printer className="h-4 w-4" />{ar ? 'طباعة' : 'Print'}</Button>
