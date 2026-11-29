@@ -1,6 +1,6 @@
 import { getCairoDateString } from './cairoDate';
 
-export type RosterCode = 'W' | 'H' | 'M' | 'X' | '';
+export type RosterCode = 'W' | 'H' | 'M' | 'P' | 'X' | '';
 
 export interface RosterAttendanceRecord {
   id: string;

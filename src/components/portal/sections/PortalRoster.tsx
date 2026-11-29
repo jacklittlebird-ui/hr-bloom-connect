@@ -10,7 +10,7 @@ import { fetchRosterWorkDays } from '@/lib/fetchRosterAttendance';
 
 const cairoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
 const codeClass: Record<string, string> = {
-  W: 'bg-primary/15 text-primary', H: 'bg-warning/15 text-warning', M: 'bg-accent text-accent-foreground', X: 'bg-destructive/15 text-destructive',
+  W: 'bg-primary/15 text-primary', H: 'bg-warning/15 text-warning', M: 'bg-accent text-accent-foreground', P: 'bg-destructive text-destructive-foreground', X: 'bg-destructive/15 text-destructive',
 };
 
 /** Employee's own roster only — every query is filtered by the signed-in employee's id. */

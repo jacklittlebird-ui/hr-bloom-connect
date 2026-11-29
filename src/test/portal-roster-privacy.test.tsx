@@ -26,13 +26,14 @@ describe('Employee Roster privacy', () => {
   beforeEach(() => { state.employeeId = 'employee-own-id'; state.queries = []; });
   afterEach(cleanup);
 
-  it('loads attendance, leave and missions only for the signed-in employee', async () => {
+  it('loads attendance, leave, missions and approved penalties only for the signed-in employee', async () => {
     render(<PortalRoster />);
-    await waitFor(() => expect(state.queries).toHaveLength(3));
-    expect(state.queries.map(q => q.table)).toEqual(['attendance_records', 'leave_requests', 'missions']);
+    await waitFor(() => expect(state.queries).toHaveLength(4));
+    expect(state.queries.map(q => q.table)).toEqual(['attendance_records', 'leave_requests', 'missions', 'violations']);
     for (const query of state.queries) {
       expect(query.filters).toContainEqual(['employee_id', query.table === 'attendance_records' ? ['employee-own-id'] : 'employee-own-id']);
     }
+    expect(state.queries.find(q => q.table === 'violations')?.filters).toContainEqual(['status', 'approved']);
   });
 
   it('does not fetch any employee records without a signed-in employee identity', () => {

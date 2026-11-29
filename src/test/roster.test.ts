@@ -33,8 +33,15 @@ describe('roster codes', () => {
     expect(rosterCode(undefined, '2026-10-01', today)).toBe('X');
     expect(rosterCode(undefined, '2026-10-21', today)).toBe('');
   });
+  it('marks a past unauthorized-absence violation as P without overriding attendance, mission or leave', () => {
+    expect(rosterCode({ penalty: true }, '2026-10-01', today)).toBe('P');
+    expect(rosterCode({ penalty: true, attended: true }, '2026-10-01', today)).toBe('W');
+    expect(rosterCode({ penalty: true, mission: true }, '2026-10-01', today)).toBe('M');
+    expect(rosterCode({ penalty: true, leave: true }, '2026-10-01', today)).toBe('H');
+    expect(rosterCode({ penalty: true }, '2026-10-21', today)).toBe('');
+  });
   it('counts each code', () => {
-    expect(rosterTotals(['W', 'W', 'H', 'M', 'X', ''])).toEqual({ W: 2, H: 1, M: 1, X: 1 });
+    expect(rosterTotals(['W', 'W', 'H', 'M', 'P', 'X', ''])).toEqual({ W: 2, H: 1, M: 1, P: 1, X: 1 });
   });
   it('clips leave ranges to the period', () => {
     expect(expandRange('2026-09-24', '2026-09-27', '2026-09-26', '2026-10-25')).toEqual(['2026-09-26', '2026-09-27']);

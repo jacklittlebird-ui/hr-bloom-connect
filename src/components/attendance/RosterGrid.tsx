@@ -27,6 +27,7 @@ const CODE_CLASS: Record<string, string> = {
   W: 'bg-primary/15 text-primary',
   H: 'bg-warning/20 text-warning-foreground',
   M: 'bg-accent text-accent-foreground',
+  P: 'bg-destructive text-destructive-foreground',
   X: 'bg-destructive/15 text-destructive',
 };
 
