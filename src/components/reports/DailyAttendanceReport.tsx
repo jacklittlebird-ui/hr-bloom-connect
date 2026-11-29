@@ -40,7 +40,11 @@ interface AttendanceRow {
   is_late: boolean | null;
   notes?: string | null;
 }
-interface LeaveRow { employee_id: string; leave_type: string; start_date: string; end_date: string; }
+interface LeaveRow { employee_id: string; leave_type: string; start_date: string; end_date: string; status?: string; }
+const leaveLabel = (lv: LeaveRow, ar: boolean) => {
+  const base = ar ? (LEAVE_LABEL_AR[lv.leave_type] || lv.leave_type) : (LEAVE_LABEL_EN[lv.leave_type] || lv.leave_type);
+  return lv.status && lv.status !== 'approved' ? `${base} ${ar ? '(لم تُعتمد)' : '(not approved)'}` : base;
+};
 interface MissionRow { employee_id: string; date: string; mission_type: string; hours: number | null; check_in: string | null; check_out: string | null; start_date: string | null; end_date: string | null; }
 interface PermissionRow { employee_id: string; date: string; hours: number | null; permission_type: string; start_time: string | null; end_time: string | null; }
 interface OvertimeRow { employee_id: string; date: string; hours: number; overtime_type: string; }
@@ -225,7 +229,8 @@ export const DailyAttendanceReport = ({ allowedStationIds }: { allowedStationIds
         const [lvRes, msRes, prRes, otRes] = await Promise.all([
           supabase.from('leave_requests')
             .select('employee_id,leave_type,start_date,end_date,status')
-            .eq('status', 'approved')
+            .neq('status', 'rejected')
+            .limit(10000)
             .lte('start_date', endDate)
             .gte('end_date', startDate),
           supabase.from('missions')
@@ -408,7 +413,9 @@ export const DailyAttendanceReport = ({ allowedStationIds }: { allowedStationIds
       let inner = m.get(lv.employee_id);
       if (!inner) { inner = new Map(); m.set(lv.employee_id, inner); }
       for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-        inner.set(toIsoDate(d), lv);
+        const k = toIsoDate(d);
+        const prev = inner.get(k);
+        if (!prev || prev.status !== 'approved') inner.set(k, lv);
       }
     });
     return m;
@@ -701,7 +708,7 @@ export const DailyAttendanceReport = ({ allowedStationIds }: { allowedStationIds
       row[`${dateKey}__hours`] = c.kind === 'none' ? '' : fmtHours(c.hours);
       const extras: string[] = [];
       if (holiday) extras.push((ar ? 'عطلة رسمية: ' : 'Holiday: ') + (ar ? holiday.name_ar : holiday.name_en));
-      if (c.leave) extras.push((ar ? 'إجازة ' : 'Leave ') + (ar ? (LEAVE_LABEL_AR[c.leave.leave_type] || c.leave.leave_type) : (LEAVE_LABEL_EN[c.leave.leave_type] || c.leave.leave_type)));
+      if (c.leave) extras.push((ar ? 'إجازة ' : 'Leave ') + leaveLabel(c.leave, ar));
       if (c.mission) { const w = missionWindow(c.mission); extras.push(ar ? `مأمورية${w ? ' ' + w : ''} (${c.mission.hours || 0}س)` : `Mission${w ? ' ' + w : ''} (${c.mission.hours || 0}h)`); }
       if (c.permission) {
         const win = permissionWindow(c.permission);
@@ -951,7 +958,7 @@ export const DailyAttendanceReport = ({ allowedStationIds }: { allowedStationIds
                     cells: r.cells.map((c, ci) => {
                       const dow = new Date(dateRange[ci] + 'T00:00:00').getDay();
                       const isOff = isEmpWeekend(r.station?.id || null, dow);
-                      const leaveLbl = c.leave ? (ar ? (LEAVE_LABEL_AR[c.leave.leave_type] || c.leave.leave_type) : (LEAVE_LABEL_EN[c.leave.leave_type] || c.leave.leave_type)) : null;
+                      const leaveLbl = c.leave ? leaveLabel(c.leave, ar) : null;
                       const holiday = getHolidayFor(dateRange[ci], r.station?.id || null);
                       return {
                         in: formatTimeCairo(c.record?.check_in ?? null),
@@ -1217,7 +1224,7 @@ export const DailyAttendanceReport = ({ allowedStationIds }: { allowedStationIds
                             );
                           }
                           if (c.leave) {
-                            const lbl = ar ? (LEAVE_LABEL_AR[c.leave.leave_type] || c.leave.leave_type) : (LEAVE_LABEL_EN[c.leave.leave_type] || c.leave.leave_type);
+                            const lbl = leaveLabel(c.leave, ar);
                             overlayBadges.push(
                               <span key="lv" className="inline-flex items-center gap-0.5 px-1 rounded bg-sky-100 text-sky-800 text-[9px] font-semibold" title={ar ? 'إجازة' : 'Leave'}>
                                 <Plane className="w-2.5 h-2.5" aria-hidden />{lbl}
@@ -1254,7 +1261,7 @@ export const DailyAttendanceReport = ({ allowedStationIds }: { allowedStationIds
                           if (c.kind === 'none') {
                             // No attendance record. If we have a leave/mission/etc., show that prominently.
                             if (c.leave) {
-                              const lbl = ar ? (LEAVE_LABEL_AR[c.leave.leave_type] || c.leave.leave_type) : (LEAVE_LABEL_EN[c.leave.leave_type] || c.leave.leave_type);
+                              const lbl = leaveLabel(c.leave, ar);
                               return (
                                 <Fragment key={ci}>
                                   <td colSpan={3} className={cn(baseCell, 'bg-sky-100 text-sky-800 font-semibold')} title={ar ? 'إجازة معتمدة' : 'Approved Leave'}>
