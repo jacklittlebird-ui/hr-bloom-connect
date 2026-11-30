@@ -133,15 +133,9 @@ const NotificationsPage = () => {
     sendingRef.current = true;
     setSending(true);
     try {
-      const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
-      const res = await fetch(`https://${projectId}.supabase.co/functions/v1/send-notification`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'apikey': import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-          authorization: `Bearer ${session?.access_token}`,
-        },
-        body: JSON.stringify({
+      await supabase.auth.getSession();
+      const { data: json, error: invokeError } = await supabase.functions.invoke('send-notification', {
+        body: {
           target_type: targetType,
           target_employee_ids: targetType === 'employee' ? selectedEmployees : undefined,
           target_department_ids: targetType === 'department' ? selectedDepartments : undefined,
@@ -153,9 +147,9 @@ const NotificationsPage = () => {
           type: notifType,
           module,
           sender_name: senderName || undefined,
-        }),
+        },
       });
-      const json = await res.json();
+      if (invokeError && !json) throw invokeError;
       if (json.success) {
         toast({
           title: ar ? 'تم الإرسال' : 'Sent',
