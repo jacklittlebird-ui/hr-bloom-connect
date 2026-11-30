@@ -78,18 +78,20 @@ export function currentRosterMonth(today: string): string {
   return dt.toISOString().slice(0, 7);
 }
 
-export interface DayFlags { attended?: boolean; leave?: boolean; mission?: boolean }
+export interface DayFlags { attended?: boolean; leave?: boolean; mission?: boolean; penalty?: boolean }
 
-/** Priority: W, then M, then H, otherwise X. Future days stay empty. */
+/** Priority: W, then M, then H, then P for unauthorized-absence penalties, otherwise X. Future days stay empty. */
 export function rosterCode(flags: DayFlags | undefined, day: string, today: string): RosterCode {
   if (flags?.attended) return 'W';
   if (flags?.mission) return 'M';
   if (flags?.leave) return 'H';
-  return day > today ? '' : 'X';
+  if (day > today) return '';
+  if (flags?.penalty) return 'P';
+  return 'X';
 }
 
 export function rosterTotals(codes: RosterCode[]) {
-  const t = { W: 0, H: 0, M: 0, X: 0 };
+  const t = { W: 0, H: 0, M: 0, P: 0, X: 0 };
   for (const c of codes) if (c) t[c]++;
   return t;
 }

@@ -33,10 +33,12 @@ export const PortalRoster = () => {
     (async () => {
       const map: Record<string, DayFlags> = {};
       const set = (d: string, k: keyof DayFlags) => { (map[d] ||= {})[k] = true; };
-      const [att, lv, ms] = await Promise.all([
+      const [att, lv, ms, penalties] = await Promise.all([
         fetchRosterWorkDays([empId], period.start, period.end),
         supabase.from('leave_requests').select('start_date,end_date,status').eq('employee_id', empId).lte('start_date', period.end).gte('end_date', period.start).neq('status', 'rejected'),
         supabase.from('missions').select('date,start_date,end_date,status').eq('employee_id', empId).neq('status', 'rejected'),
+        // Employees see only approved violations, matching their violations page.
+        supabase.from('violations').select('date,status').eq('employee_id', empId).eq('type', 'absence').eq('status', 'approved').gte('date', period.start).lte('date', period.end),
       ]);
       att.get(empId)?.forEach(day => set(day, 'attended'));
       (lv.data || []).forEach((r: any) => expandRange(r.start_date, r.end_date, period.start, period.end).forEach(d => set(d, 'leave')));
@@ -44,6 +46,7 @@ export const PortalRoster = () => {
         const from = r.start_date || r.date; if (!from) return;
         expandRange(from, r.end_date || r.date, period.start, period.end).forEach(d => set(d, 'mission'));
       });
+      (penalties.data || []).forEach((r: any) => set(r.date, 'penalty'));
       if (!cancelled) setFlags(map);
     })().catch(() => {
       if (!cancelled) { setFlags({}); setLoadError(true); }
@@ -62,12 +65,12 @@ export const PortalRoster = () => {
         <Input type="month" value={month} onChange={e => e.target.value && setMonth(e.target.value)} className="w-44" />
       </div>
       <p className="text-sm text-muted-foreground">{fmt(period.start)} — {fmt(period.end)}</p>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {(['W', 'H', 'M', 'X'] as const).map(k => (
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        {(['W', 'H', 'M', 'P', 'X'] as const).map(k => (
           <Card key={k}><CardContent className="p-4 text-center">
             <p className={cn('text-xl font-bold rounded-md', codeClass[k])}>{k}</p>
             <p className="text-2xl font-bold mt-1">{totals[k]}</p>
-            <p className="text-xs text-muted-foreground">{ar ? { W: 'حضور', H: 'إجازة', M: 'مأمورية', X: 'لا شيء' }[k] : { W: 'Worked', H: 'Leave', M: 'Mission', X: 'None' }[k]}</p>
+            <p className="text-xs text-muted-foreground">{ar ? { W: 'حضور', H: 'إجازة', M: 'مأمورية', P: 'مخالفة غياب', X: 'لا شيء' }[k] : { W: 'Worked', H: 'Leave', M: 'Mission', P: 'Absence penalty', X: 'None' }[k]}</p>
           </CardContent></Card>
         ))}
       </div>

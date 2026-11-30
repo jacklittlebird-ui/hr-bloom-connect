@@ -29,3 +29,4 @@
 - [x] Add a multi-select Employment Status filter to the Training Qualification Record report, with bilingual labels and tests (4 passed; build OK).
 
 - [x] Show leave type and its approval status in clearly separate columns in the daily attendance report, its Excel export, and a dedicated leave details table/export, with tests (12 passed; build OK).
+- [x] Show P on unauthorized-absence violation dates in admin, station and employee rosters, including totals and exports; preserve attendance, missions and leave priority. 23 tests passed; signed-in temporary-admin UI and Excel checks confirmed emp1557 shows P on 23 November with three P totals, without runtime errors. Employee-session UI remains unverified because no employee account matches the requesting user.
