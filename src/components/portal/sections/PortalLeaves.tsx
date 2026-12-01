@@ -207,7 +207,7 @@ export const PortalLeaves = () => {
     }
     toast.success(ar ? 'تم تقديم طلب الإجازة بنجاح' : 'Leave request submitted');
     if (leaveType === 'unpaid') {
-      const m = getUnpaidDeductionMonth();
+      const m = getUnpaidDeductionMonth(new Date(), leaveStartDate ? format(leaveStartDate, 'yyyy-MM-dd') : undefined);
       toast.info(ar ? `شهر الخصم من الراتب: ${m}` : `Salary deduction month: ${m}`);
     }
     setShowLeaveDialog(false);

@@ -4177,6 +4177,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      unpaid_deduction_month_for: { Args: { p_start: string }; Returns: string }
       update_employee_job_function: {
         Args: { _dept_code: string; _employee_id: string }
         Returns: string

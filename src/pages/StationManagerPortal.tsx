@@ -3052,7 +3052,7 @@ const StationManagerPortal = () => {
                     </SelectContent>
                   </Select>
                 </div>
-                <p className="col-span-2 text-xs text-muted-foreground">{t('بعد يوم 25 من الشهر لا يمكن الخصم على نفس الشهر. يُسجَّل الخصم تلقائيًا في جزاءات الرواتب.', 'After the 25th, the current month is not allowed. The deduction is added to payroll penalties automatically.')}</p>
+                <p className="col-span-2 text-xs text-muted-foreground">{t('بعد يوم 27 من الشهر لا يمكن الخصم على نفس الشهر. يُسجَّل الخصم تلقائيًا في جزاءات الرواتب.', 'After the 27th, the current month is not allowed. The deduction is added to payroll penalties automatically.')}</p>
               </div>
             )}
           </div>
