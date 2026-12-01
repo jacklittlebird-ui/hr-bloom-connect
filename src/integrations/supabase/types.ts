@@ -4178,6 +4178,13 @@ export type Database = {
         Returns: boolean
       }
       unpaid_deduction_month_for: { Args: { p_start: string }; Returns: string }
+      unpaid_leave_month_split: {
+        Args: { p_base: string; p_days: number; p_end: string; p_start: string }
+        Returns: {
+          days: number
+          month: string
+        }[]
+      }
       update_employee_job_function: {
         Args: { _dept_code: string; _employee_id: string }
         Returns: string
