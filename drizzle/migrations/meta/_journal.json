@@ -260,6 +260,27 @@
       "when": 1796136816002,
       "tag": "0036_unpaid_leave_split_across_months",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796196634073,
+      "tag": "0037_snapshot_unpaid_month_allocations",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796196685883,
+      "tag": "0038_preserve_legacy_unpaid_month_metadata",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796196769358,
+      "tag": "0039_verify_unpaid_allocation_sync",
+      "breakpoints": true
     }
   ]
 }

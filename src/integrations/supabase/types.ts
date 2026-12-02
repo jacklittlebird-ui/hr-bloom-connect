@@ -1549,6 +1549,7 @@ export type Database = {
           approved_by: string | null
           created_at: string
           days: number
+          deduction_allocations: Json | null
           deduction_month: string | null
           employee_id: string
           end_date: string
@@ -1564,6 +1565,7 @@ export type Database = {
           approved_by?: string | null
           created_at?: string
           days?: number
+          deduction_allocations?: Json | null
           deduction_month?: string | null
           employee_id: string
           end_date: string
@@ -1578,6 +1580,7 @@ export type Database = {
           approved_by?: string | null
           created_at?: string
           days?: number
+          deduction_allocations?: Json | null
           deduction_month?: string | null
           employee_id?: string
           end_date?: string
