@@ -281,6 +281,13 @@
       "when": 1796196769358,
       "tag": "0039_verify_unpaid_allocation_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796205027742,
+      "tag": "0040_allow_port_authority_monthly_permits",
+      "breakpoints": true
     }
   ]
 }

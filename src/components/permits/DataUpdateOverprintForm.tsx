@@ -12,6 +12,8 @@ import { ChevronsUpDown, Download, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatDate } from '@/lib/utils';
 import type { PermitFormEmployee } from './TemporaryPermitForms';
+import { PermitPrintListPicker } from './PermitPrintListPicker';
+import type { PermitPrintList } from '@/lib/permitPrintLists';
 
 /**
  * استمارة تحديث بيانات أفراد (سنوى) – نموذج معلومات ٣/٩٩٩
@@ -95,9 +97,10 @@ interface Props {
   airportsIssueIds: string[];
   airportsRenewIds: string[];
   scanUrl?: string;
+  printLists?: PermitPrintList[];
 }
 
-export const DataUpdateOverprintForm = ({ employees, employeeById, airportsIssueIds, airportsRenewIds }: Props) => {
+export const DataUpdateOverprintForm = ({ employees, employeeById, airportsIssueIds, airportsRenewIds, printLists = [] }: Props) => {
   const [open, setOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [extra, setExtra] = useState<Extra | null>(null);
@@ -186,6 +189,7 @@ export const DataUpdateOverprintForm = ({ employees, employeeById, airportsIssue
           <Button variant="secondary" onClick={() => print(issueList, 'مطارات - استخراج')} disabled={busy} className="gap-2"><Printer className="w-4 h-4" /> طباعة الجميع (مطارات - استخراج: {issueList.length})</Button>
           <Button variant="secondary" onClick={() => print(renewList, 'مطارات - تجديد')} disabled={busy} className="gap-2"><Printer className="w-4 h-4" /> طباعة الجميع (مطارات - تجديد: {renewList.length})</Button>
         </div>
+        <PermitPrintListPicker lists={printLists} busy={busy} onPrint={(ids, label) => { void print(toList(ids), label); }} />
         <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
           <div><Label>أماكن التردد</Label><Input value={d.places} onChange={e => setD({ ...d, places: e.target.value })} /></div>
           <div><Label>مدة التردد</Label><Input value={d.duration} onChange={e => setD({ ...d, duration: e.target.value })} /></div>

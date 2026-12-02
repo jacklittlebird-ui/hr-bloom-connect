@@ -27,7 +27,7 @@ type ListKey =
   | 'security_airports_issue' | 'security_airports_renew'
   | 'security_cairo_issue' | 'security_cairo_renew'
   | 'ports_security_issue' | 'ports_security_renew'
-  | 'port_authority_issue' | 'port_authority_renew';
+  | 'port_authority_issue' | 'port_authority_renew' | 'port_authority_monthly';
 
 interface EmployeeLite {
   id: string;
@@ -67,10 +67,10 @@ interface PermitEntry {
 
 // القوائم التي تعرض البيانات التفصيلية
 const DETAILED_LISTS: ListKey[] = [
-  'port_authority_issue', 'port_authority_renew',
+  'port_authority_issue', 'port_authority_renew', 'port_authority_monthly',
   'security_cairo_issue', 'security_cairo_renew',
 ];
-const RENEWAL_LISTS: ListKey[] = ['port_authority_renew', 'security_cairo_renew'];
+const RENEWAL_LISTS: ListKey[] = ['port_authority_renew', 'port_authority_monthly', 'security_cairo_renew'];
 // قوائم أمن المواني ومطارات قطاع الأمن (بيانات تفصيلية مختلفة)
 const AIRPORT_LISTS: ListKey[] = [
   'ports_security_issue', 'ports_security_renew',
@@ -122,6 +122,7 @@ const SECTIONS: { key: string; ar: string; en: string; icon: React.ElementType; 
     lists: [
       { key: 'port_authority_issue', ar: 'استخراج', en: 'New' },
       { key: 'port_authority_renew', ar: 'تجديد', en: 'Renewal' },
+      { key: 'port_authority_monthly', ar: 'تصاريح شهرية', en: 'Monthly Permits' },
     ],
   },
 ];
@@ -180,9 +181,15 @@ const Permits = () => {
   useEffect(() => { fetchAll(); }, [fetchAll]);
 
   const employeeById = useMemo(() => new Map(employees.map(e => [e.id, e])), [employees]);
+  const printLists = useMemo(() => SECTIONS.flatMap(section => section.lists.map(list => ({
+    key: list.key,
+    label: `${section.ar} - ${list.ar}`,
+    employeeIds: entries.filter(entry => entry.list_key === list.key).map(entry => entry.employee_id),
+  }))), [entries]);
 
   const addEntry = async (employeeId: string, listKey: ListKey) => {
-    const targets = [listKey, ...(LINKED_LISTS[listKey] ? [LINKED_LISTS[listKey]!] : [])];
+    const linkedList = LINKED_LISTS[listKey];
+    const targets = linkedList ? [listKey, linkedList] : [listKey];
     const { data, error } = await supabase
       .from('permit_list_entries')
       .upsert(
@@ -271,6 +278,7 @@ const Permits = () => {
 
           <TabsContent value="permit_forms">
             <TemporaryPermitForms
+              printLists={printLists}
               employees={employees}
               employeeById={employeeById}
               airportsIssueIds={entries.filter(e => e.list_key === 'security_airports_issue').map(e => e.employee_id)}
@@ -278,6 +286,7 @@ const Permits = () => {
             />
             <div className="mt-4">
               <DataUpdateOverprintForm
+                printLists={printLists}
                 employees={employees}
                 employeeById={employeeById}
                 airportsIssueIds={entries.filter(e => e.list_key === 'security_airports_issue').map(e => e.employee_id)}
@@ -401,7 +410,8 @@ const PermitListPanel = ({
     );
   }, [rows, employeeById]);
 
-  const canExportRenewalSheet = listKey === 'port_authority_renew';
+  const isMonthly = listKey === 'port_authority_monthly';
+  const canExportRenewalSheet = listKey === 'port_authority_renew' || isMonthly;
   const canExportCairoLetter = listKey === 'security_cairo_renew';
   const canExportCairoIssueLetter = listKey === 'security_cairo_issue';
   const canExportPortIssueLetter = listKey === 'port_authority_issue';
@@ -433,7 +443,7 @@ const PermitListPanel = ({
       return;
     }
     const year = String(new Date().getFullYear());
-    await exportPermitRenewalSheet(data, year, `كشف_تجديد_${year}.xlsx`);
+    await exportPermitRenewalSheet(data, year, isMonthly ? `كشف_استخراج_شهري_${year}.xlsx` : `كشف_تجديد_${year}.xlsx`, isMonthly ? 'issue' : 'renewal');
     toast.success(ar ? 'تم تنزيل الكشف' : 'Sheet downloaded');
   };
 
@@ -450,7 +460,7 @@ const PermitListPanel = ({
       };
     });
     const year = String(new Date().getFullYear());
-    await exportPortAuthorityRenewalLetter(data, year, formatDate(new Date().toISOString()));
+    await exportPortAuthorityRenewalLetter(data, year, formatDate(new Date().toISOString()), isMonthly ? `خطاب_استخراج_شهري_${year}.docx` : `خطاب_تجديد_${year}.docx`, isMonthly ? 'issue' : 'renewal');
     toast.success(ar ? 'تم تنزيل الخطاب' : 'Letter downloaded');
   };
 
@@ -644,11 +654,11 @@ const PermitListPanel = ({
             <>
               <Button variant="outline" className="gap-2" onClick={handleExportSheet}>
                 <FileSpreadsheet className="w-4 h-4" />
-                {ar ? 'تصدير كشف التجديد' : 'Export renewal sheet'}
+                {ar ? (isMonthly ? 'تصدير كشف الاستخراج' : 'تصدير كشف التجديد') : (isMonthly ? 'Export issuance sheet' : 'Export renewal sheet')}
               </Button>
               <Button variant="outline" className="gap-2" onClick={handleExportLetter}>
                 <FileText className="w-4 h-4" />
-                {ar ? 'تصدير خطاب التجديد' : 'Export renewal letter'}
+                {ar ? (isMonthly ? 'تصدير خطاب الاستخراج' : 'تصدير خطاب التجديد') : (isMonthly ? 'Export issuance letter' : 'Export renewal letter')}
               </Button>
             </>
           )}

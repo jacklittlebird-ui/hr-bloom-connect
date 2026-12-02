@@ -28,11 +28,15 @@ export async function exportPortAuthorityRenewalLetter(
   year: string,
   dateText: string,
   fileName = `خطاب_تجديد_${year}.docx`,
+  purpose: 'renewal' | 'issue' = 'renewal',
 ) {
   const res = await fetch(TEMPLATE_URL);
   if (!res.ok) throw new Error('template not found');
   const zip = await JSZip.loadAsync(await res.arrayBuffer());
-  let xml = await zip.file('word/document.xml')!.async('string');
+  const documentFile = zip.file('word/document.xml');
+  if (!documentFile) throw new Error('template document not found');
+  let xml = await documentFile.async('string');
+  if (purpose === 'issue') xml = xml.replace(/تجديد/g, 'استخراج');
 
   // Placeholders in the header text
   xml = xml

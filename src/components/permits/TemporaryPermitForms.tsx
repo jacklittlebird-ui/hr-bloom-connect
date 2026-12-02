@@ -9,6 +9,8 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { ChevronsUpDown, Download, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatDate } from '@/lib/utils';
+import { PermitPrintListPicker } from './PermitPrintListPicker';
+import type { PermitPrintList } from '@/lib/permitPrintLists';
 
 export interface PermitFormEmployee {
   id: string;
@@ -120,9 +122,10 @@ interface Props {
   airportsIssueIds: string[];
   airportsRenewIds?: string[];
   employeeById: Map<string, PermitFormEmployee>;
+  printLists?: PermitPrintList[];
 }
 
-export const TemporaryPermitForms = ({ employees, airportsIssueIds, airportsRenewIds = [], employeeById }: Props) => {
+export const TemporaryPermitForms = ({ employees, airportsIssueIds, airportsRenewIds = [], employeeById, printLists = [] }: Props) => {
   const renewEmployees = useMemo(
     () => airportsRenewIds.map(id => employeeById.get(id)).filter(Boolean) as PermitFormEmployee[],
     [airportsRenewIds, employeeById],
@@ -223,6 +226,10 @@ export const TemporaryPermitForms = ({ employees, airportsIssueIds, airportsRene
             <Printer className="w-4 h-4" /> طباعة الجميع (مطارات - تجديد: {renewEmployees.length})
           </Button>
         </div>
+        <PermitPrintListPicker lists={printLists} busy={busy} onPrint={(ids) => {
+          const list = ids.map(id => employeeById.get(id)).filter((emp): emp is PermitFormEmployee => Boolean(emp));
+          void printForms(list);
+        }} />
         {preview && (
           <div className="overflow-auto border rounded-md bg-muted p-4">
             <div ref={holder} style={{ width: 794, margin: '0 auto' }} dangerouslySetInnerHTML={{ __html: preview }} />

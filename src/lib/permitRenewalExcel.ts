@@ -23,7 +23,7 @@ const HEADERS = ['م', 'بيانات الاسم ', 'الجنسية', 'الديا
 const medium = { style: 'medium' as const };
 const thin = { style: 'thin' as const };
 
-export const exportPermitRenewalSheet = async (rows: PermitRenewalRow[], year: string, fileName: string) => {
+export const exportPermitRenewalSheet = async (rows: PermitRenewalRow[], year: string, fileName: string, purpose: 'renewal' | 'issue' = 'renewal') => {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Sheet1', {
     views: [{ rightToLeft: true }],
@@ -50,7 +50,7 @@ export const exportPermitRenewalSheet = async (rows: PermitRenewalRow[], year: s
   ws.getRow(3).height = 41.25;
 
   ws.mergeCells('A4:M4');
-  ws.getCell('A4').value = ` بأسماء وبيانات حاملى التصاريح الجمركية المستديمة المطلوب تجديدها  لعام (${year}) `;
+  ws.getCell('A4').value = ` بأسماء وبيانات حاملى التصاريح الجمركية المستديمة المطلوب ${purpose === 'issue' ? 'استخراجها' : 'تجديدها'}  لعام (${year}) `;
   ws.getCell('A4').font = { name: FONT, size: 25, bold: true };
   ws.getCell('A4').alignment = { horizontal: 'center', vertical: 'middle' };
   ws.getRow(4).height = 41.25;

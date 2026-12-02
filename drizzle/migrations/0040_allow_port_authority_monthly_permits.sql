@@ -1,0 +1,2 @@
+ALTER TABLE public.permit_list_entries DROP CONSTRAINT permit_list_entries_list_key_check;
+ALTER TABLE public.permit_list_entries ADD CONSTRAINT permit_list_entries_list_key_check CHECK (list_key IN ('security_airports_issue','security_airports_renew','security_cairo_issue','security_cairo_renew','ports_security_issue','ports_security_renew','port_authority_issue','port_authority_renew','port_authority_monthly'));
