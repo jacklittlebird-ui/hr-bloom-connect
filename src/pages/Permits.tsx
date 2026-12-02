@@ -20,6 +20,7 @@ import { exportPermitRenewalSheet, fmt } from '@/lib/permitRenewalExcel';
 import { exportPortAuthorityRenewalLetter, exportPortAuthorityIssueLetter, exportSecurityCairoRenewalLetter, exportSecurityCairoIssueLetter, exportSecurityAirportsIssueLetter, exportSecurityAirportsRenewalLetter, exportPortsSecurityIssueLetter, exportPortsSecurityRenewalLetter } from '@/lib/permitRenewalLetter';
 import { exportPortsSecuritySheet, exportPortsSecurityRenewalSheet } from '@/lib/permitPortsSecurityExcel';
 import { fetchAllPages } from '@/lib/fetchAllPages';
+import { isPermitEmployeeEligible } from '@/lib/permitEmployeeEligibility';
 import { TemporaryPermitForms } from '@/components/permits/TemporaryPermitForms';
 import { DataUpdateOverprintForm } from '@/components/permits/DataUpdateOverprintForm';
 
@@ -31,6 +32,7 @@ type ListKey =
 
 interface EmployeeLite {
   id: string;
+  status: string;
   employee_code: string;
   name_ar: string;
   name_en: string;
@@ -139,20 +141,17 @@ const Permits = () => {
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
-    const all: EmployeeLite[] = [];
-    for (let from = 0; from < 10000; from += 1000) {
-      const { data, error } = await supabase
-        .from('employees')
-        .select('id, employee_code, name_ar, name_en, job_title_ar, job_title_en, station_id, department_id, nationality, religion, birth_date, birth_governorate, national_id, issuing_authority, permit_name_ar, address, phone, annual_permit_no, id_issue_date, permit_name_en, governorate, city, social_insurance_no, airports_annual_permit_no')
-        .eq('status', 'active')
-        .order('employee_code')
-        .range(from, from + 999);
-      if (error) break;
-      all.push(...((data || []) as EmployeeLite[]));
-      if (!data || data.length < 1000) break;
-    }
-
     try {
+      const all = await fetchAllPages<EmployeeLite>(async (from, to) => {
+        const { data, error } = await supabase
+          .from('employees')
+          .select('id, status, employee_code, name_ar, name_en, job_title_ar, job_title_en, station_id, department_id, nationality, religion, birth_date, birth_governorate, national_id, issuing_authority, permit_name_ar, address, phone, annual_permit_no, id_issue_date, permit_name_en, governorate, city, social_insurance_no, airports_annual_permit_no')
+          .in('status', ['active', 'pending_hire'])
+          .order('employee_code')
+          .order('id')
+          .range(from, to);
+        return { data: data as EmployeeLite[] | null, error };
+      });
       const [stationsRes, deptsRes, allEntries] = await Promise.all([
         supabase.from('stations').select('id, name_ar, name_en'),
         supabase.from('departments').select('id, name_ar, name_en'),
@@ -169,8 +168,11 @@ const Permits = () => {
       setStationMap(new Map(((stationsRes.data || []) as any[]).map(s => [s.id, ar ? s.name_ar : s.name_en])));
       setDeptMap(new Map(((deptsRes.data || []) as any[]).map(d => [d.id, ar ? d.name_ar : d.name_en])));
       setEmployees(all);
-      const activeIds = new Set(all.map(e => e.id));
-      setEntries(allEntries.filter(e => activeIds.has(e.employee_id)));
+      const employeeMap = new Map(all.map(e => [e.id, e]));
+      setEntries(allEntries.filter(entry => {
+        const employee = employeeMap.get(entry.employee_id);
+        return employee !== undefined && isPermitEmployeeEligible(employee.status, entry.list_key);
+      }));
     } catch {
       toast.error(ar ? 'تعذر تحميل قائمة التصاريح كاملة، يرجى إعادة المحاولة' : 'Unable to load the complete permit list. Please retry.');
     } finally {
@@ -181,6 +183,7 @@ const Permits = () => {
   useEffect(() => { fetchAll(); }, [fetchAll]);
 
   const employeeById = useMemo(() => new Map(employees.map(e => [e.id, e])), [employees]);
+  const activeEmployees = useMemo(() => employees.filter(e => e.status === 'active'), [employees]);
   const printLists = useMemo(() => SECTIONS.flatMap(section => section.lists.map(list => ({
     key: list.key,
     label: `${section.ar} - ${list.ar}`,
@@ -279,7 +282,7 @@ const Permits = () => {
           <TabsContent value="permit_forms">
             <TemporaryPermitForms
               printLists={printLists}
-              employees={employees}
+              employees={activeEmployees}
               employeeById={employeeById}
               airportsIssueIds={entries.filter(e => e.list_key === 'security_airports_issue').map(e => e.employee_id)}
               airportsRenewIds={entries.filter(e => e.list_key === 'security_airports_renew').map(e => e.employee_id)}
@@ -287,7 +290,7 @@ const Permits = () => {
             <div className="mt-4">
               <DataUpdateOverprintForm
                 printLists={printLists}
-                employees={employees}
+                employees={activeEmployees}
                 employeeById={employeeById}
                 airportsIssueIds={entries.filter(e => e.list_key === 'security_airports_issue').map(e => e.employee_id)}
                 airportsRenewIds={entries.filter(e => e.list_key === 'security_airports_renew').map(e => e.employee_id)}
@@ -315,7 +318,7 @@ const Permits = () => {
                       title={`${ar ? section.ar : section.en}: ${ar ? list.ar : list.en}`}
                       listKey={list.key}
                       entries={entries.filter(e => e.list_key === list.key)}
-                      employees={employees}
+                      employees={employees.filter(e => isPermitEmployeeEligible(e.status, list.key))}
                       employeeById={employeeById}
                       stationMap={stationMap}
                       deptMap={deptMap}
