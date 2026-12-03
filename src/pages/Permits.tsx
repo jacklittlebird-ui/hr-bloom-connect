@@ -434,7 +434,7 @@ const PermitListPanel = ({
         birthGovernorate: emp?.birth_governorate || '',
         nationalId: emp?.national_id || '',
         issuingAuthority: emp?.issuing_authority || '',
-        jobTitle: emp?.permit_name_ar || emp?.job_title_ar || '',
+        jobTitle: emp?.permit_name_ar || '',
         address: emp?.address || '',
         visitArea: VISIT_AREA,
         permitNo: entry.permit_no ?? emp?.annual_permit_no ?? '',
@@ -459,7 +459,7 @@ const PermitListPanel = ({
       const emp = employeeById.get(entry.employee_id);
       return {
         name: emp?.name_ar || '',
-        jobTitle: emp?.permit_name_ar || emp?.job_title_ar || '',
+        jobTitle: emp?.permit_name_ar || '',
       };
     });
     const year = String(new Date().getFullYear());
@@ -476,7 +476,7 @@ const PermitListPanel = ({
       const emp = employeeById.get(entry.employee_id);
       return {
         name: emp?.name_ar || '',
-        jobTitle: emp?.permit_name_ar || emp?.job_title_ar || '',
+        jobTitle: emp?.permit_name_ar || '',
       };
     });
     const year = String(new Date().getFullYear() + 1);
@@ -493,7 +493,7 @@ const PermitListPanel = ({
       const emp = employeeById.get(entry.employee_id);
       return {
         name: emp?.name_ar || '',
-        jobTitle: emp?.permit_name_ar || emp?.job_title_ar || '',
+        jobTitle: emp?.permit_name_ar || '',
       };
     });
     const year = String(new Date().getFullYear() + 1);
@@ -510,7 +510,7 @@ const PermitListPanel = ({
       const emp = employeeById.get(entry.employee_id);
       return {
         name: emp?.name_ar || '',
-        jobTitle: emp?.permit_name_ar || emp?.job_title_ar || '',
+        jobTitle: emp?.permit_name_ar || '',
       };
     });
     const year = String(new Date().getFullYear());
@@ -527,7 +527,7 @@ const PermitListPanel = ({
       const emp = employeeById.get(entry.employee_id);
       return {
         name: emp?.name_ar || '',
-        jobTitle: emp?.permit_name_ar || emp?.job_title_ar || '',
+        jobTitle: emp?.permit_name_ar || '',
       };
     });
     const year = String(new Date().getFullYear() + 1);
@@ -544,7 +544,7 @@ const PermitListPanel = ({
       const emp = employeeById.get(entry.employee_id);
       return {
         name: emp?.name_ar || '',
-        jobTitle: emp?.permit_name_ar || emp?.job_title_ar || '',
+        jobTitle: emp?.permit_name_ar || '',
       };
     });
     const year = String(new Date().getFullYear() + 1);
@@ -561,7 +561,7 @@ const PermitListPanel = ({
       const emp = employeeById.get(entry.employee_id);
       return {
         name: emp?.name_ar || '',
-        jobTitle: emp?.permit_name_ar || emp?.job_title_ar || '',
+        jobTitle: emp?.permit_name_ar || '',
       };
     });
     const year = String(new Date().getFullYear());
@@ -581,7 +581,7 @@ const PermitListPanel = ({
         nameEn: emp?.name_en || '',
         nationality: emp?.nationality || '',
         nationalId: emp?.national_id || '',
-        jobAr: emp?.permit_name_ar || emp?.job_title_ar || '',
+        jobAr: emp?.permit_name_ar || '',
         jobEn: emp?.permit_name_en || emp?.job_title_en || '',
         birthPlace: emp?.birth_governorate || '',
         birthDate: fmt(emp?.birth_date),
@@ -604,7 +604,7 @@ const PermitListPanel = ({
       const emp = employeeById.get(entry.employee_id);
       return {
         name: emp?.name_ar || '',
-        jobTitle: emp?.permit_name_ar || emp?.job_title_ar || '',
+        jobTitle: emp?.permit_name_ar || '',
       };
     });
     const year = String(new Date().getFullYear());
@@ -625,7 +625,7 @@ const PermitListPanel = ({
         nameEn: emp?.name_en || '',
         nationality: emp?.nationality || '',
         nationalId: emp?.national_id || '',
-        jobAr: emp?.permit_name_ar || emp?.job_title_ar || '',
+        jobAr: emp?.permit_name_ar || '',
         jobEn: emp?.permit_name_en || emp?.job_title_en || '',
         birthPlace: emp?.birth_governorate || '',
         birthDate: fmt(emp?.birth_date),
@@ -765,7 +765,7 @@ const PermitListPanel = ({
                 <TableHead>{ar ? 'اسم الموظف' : 'Employee'}</TableHead>
                 <TableHead>{ar ? 'المحطة' : 'Station'}</TableHead>
                 <TableHead>{ar ? 'القسم' : 'Department'}</TableHead>
-                <TableHead>{ar ? 'المسمى الوظيفي' : 'Job Title'}</TableHead>
+                <TableHead>{ar ? 'المسمى في التصريح بالعربية' : 'Permit Title (AR)'}</TableHead>
                 {detailed && (
                   <>
                     <TableHead>{ar ? 'الجنسية' : 'Nationality'}</TableHead>
@@ -832,7 +832,7 @@ const PermitListPanel = ({
                     </TableCell>
                     <TableCell>{(emp?.station_id && stationMap.get(emp.station_id)) || '-'}</TableCell>
                     <TableCell>{(emp?.department_id && deptMap.get(emp.department_id)) || '-'}</TableCell>
-                    <TableCell className="whitespace-pre-wrap break-words">{emp?.permit_name_ar || emp?.job_title_ar || '-'}</TableCell>
+                    <TableCell className="whitespace-pre-wrap break-words">{emp?.permit_name_ar || '-'}</TableCell>
                     {detailed && (
                       <>
                         <TableCell>{emp?.nationality || '-'}</TableCell>

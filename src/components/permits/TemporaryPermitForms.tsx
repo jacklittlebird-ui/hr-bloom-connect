@@ -18,6 +18,7 @@ export interface PermitFormEmployee {
   name_ar: string;
   name_en: string;
   permit_name_en?: string | null;
+  permit_name_ar?: string | null;
   job_title_ar: string | null;
   job_title_en: string | null;
   nationality: string | null;
@@ -93,7 +94,7 @@ function formHtml(e: PermitFormEmployee, x: Extra) {
   <div style="width:calc(100% - 144px)">
     ${row('اسم الشركة بالعربية', box(COMPANY_AR))}
     ${row('اسم الشركة بالانجليزية', box(COMPANY_EN, 'direction:ltr;justify-content:flex-end'))}
-    ${row('المهنة بالعربية', box(e.job_title_ar))}
+    ${row('المهنة بالعربية', box(e.permit_name_ar))}
     ${row('المهنة بالانجليزية', box(e.job_title_en, 'direction:ltr;justify-content:flex-end'))}
     ${row('رقم الهاتف', box(e.phone, 'direction:ltr;justify-content:flex-end'))}
   </div>

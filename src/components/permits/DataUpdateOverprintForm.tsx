@@ -60,7 +60,7 @@ function pageHtml(e: PermitFormEmployee, x: Extra, d: Defaults, offIn: { x: numb
   ${nidCells}
   ${field(3, e.birth_date ? formatDate(e.birth_date) : '')}
   ${field(4, x.education_ar)}
-  ${field(5, e.job_title_ar)}
+  ${field(5, e.permit_name_ar)}
   ${field(6, residence, 'font-size:10.5pt')}
   ${field(7, 'لا يوجد')}
   ${field(8, COMPANY_AR)}

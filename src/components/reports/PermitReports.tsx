@@ -141,7 +141,7 @@ export const PermitReports = () => {
                   <div className="field"><span className="label">الجنسية: </span>{emp.nationality || ''}</div>
                   <div className="field"><span className="label">الديانة: </span>{({ Muslim: 'مسلم', Christian: 'مسيحي', Other: 'أخرى', muslim: 'مسلم', christian: 'مسيحي', other: 'أخرى' } as Record<string, string>)[emp.religion as string] || emp.religion || ''}</div>
                 </div>
-                <div className="row"><div className="field"><span className="label">الوظيفة: </span>{emp.jobTitleAr || emp.jobTitle || ''}</div></div>
+                <div className="row"><div className="field"><span className="label">الوظيفة: </span>{emp.permitNameAr || ''}</div></div>
                 <div className="row">
                   <div className="field"><span className="label">المؤهل الدراسي: </span>{emp.educationAr || ''}</div>
                   <div className="field"><span className="label">تاريخ وجهة الحصول عليه: </span>{emp.graduationYear || ''}</div>
