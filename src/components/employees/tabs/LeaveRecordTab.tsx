@@ -1,9 +1,11 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
+import { employeeLeaveBalances } from '@/lib/employeeLeaveBalances';
+import { Card, CardContent } from '@/components/ui/card';
 import { calculateLeaveDays, isValidMarriageLeave, MARRIAGE_LEAVE_NOTICE_AR, MARRIAGE_LEAVE_NOTICE_EN } from '@/lib/leaveDays';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { Employee } from '@/types/employee';
 import { cn, formatDate } from '@/lib/utils';
-import { CalendarDays, Clock, PlusCircle, Loader2, Pencil } from 'lucide-react';
+import { CalendarDays, Clock, PlusCircle, Loader2, Pencil, Palmtree, HeartPulse, Umbrella } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -200,6 +202,12 @@ export const LeaveRecordTab = ({ employee }: LeaveRecordTabProps) => {
       .reduce((s, r) => s + Number(r.days || 0), 0),
     [employeeLeaves, currentYear]
   );
+  const sickUsedLive = useMemo(() =>
+    employeeLeaves
+      .filter(r => r.status === 'approved' && r.leaveType === 'sick' && new Date(r.startDate).getFullYear() === currentYear)
+      .reduce((s, r) => s + Number(r.days || 0), 0),
+    [employeeLeaves, currentYear]
+  );
   const permissionsUsedLive = useMemo(() =>
     employeePermissions
       .filter(r => r.status === 'approved' && r.permissionType !== 'no_deduction' && new Date(r.date).getFullYear() === currentYear)
@@ -213,20 +221,24 @@ export const LeaveRecordTab = ({ employee }: LeaveRecordTabProps) => {
     [employeeOvertime, currentYear]
   );
 
+  const balances = employeeLeaveBalances(
+    {
+      annual: dbBalance?.annualTotal ?? employee.annualLeaveBalance ?? 21,
+      sick: dbBalance?.sickTotal ?? 5,
+      casual: dbBalance?.casualTotal ?? 0,
+      permissions: dbBalance?.permissionsTotal ?? 12,
+    },
+    { annual: annualUsedLive, sick: sickUsedLive, casual: casualUsedLive, permissions: permissionsUsedLive },
+    overtimeAddedLive,
+  );
+
   const leaveSummary = useMemo(() => {
-    const annualTotal = dbBalance?.annualTotal ?? (employee.annualLeaveBalance || 21);
-    const casualTotal = dbBalance?.casualTotal ?? 0;
-    // Available = AnnualOpening + CasualOpening - AnnualUsed - CasualUsed + AddedDays
-    const remaining = annualTotal + casualTotal - annualUsedLive - casualUsedLive + overtimeAddedLive;
     return {
-      total: annualTotal + casualTotal,
-      used: annualUsedLive + casualUsedLive,
-      remaining,
       approvedCount: employeeLeaves.filter(r => r.status === 'approved').length,
       pendingCount: employeeLeaves.filter(r => r.status === 'pending').length,
       rejectedCount: employeeLeaves.filter(r => r.status === 'rejected').length,
     };
-  }, [employeeLeaves, dbBalance, employee.annualLeaveBalance, annualUsedLive, casualUsedLive, overtimeAddedLive]);
+  }, [employeeLeaves]);
 
   const permissionSummary = useMemo(() => {
     const permTotal = dbBalance?.permissionsTotal ?? 12;
@@ -268,39 +280,38 @@ export const LeaveRecordTab = ({ employee }: LeaveRecordTabProps) => {
 
   return (
     <div className="p-6 space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="relative rounded-2xl overflow-hidden h-28"
-          style={{ background: 'linear-gradient(135deg, #7c3aed 0%, #a78bfa 50%, #c4b5fd 100%)' }}>
-          <div className={cn("absolute inset-0 p-5 flex flex-col justify-between", isRTL ? "text-right" : "text-left")}>
-            <p className="text-white/90 text-sm font-medium">{t('leaveRecord.annualLeaveBalance')}</p>
-            <div>
-              <span className="text-4xl font-bold text-white">{leaveSummary.remaining}</span>
-              <span className="text-white/80 text-sm mr-2 ml-2">{t('leaveRecord.dayAvailable')}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="relative rounded-2xl overflow-hidden h-28"
-          style={{ background: 'linear-gradient(135deg, #ec4899 0%, #f472b6 50%, #f9a8d4 100%)' }}>
-          <div className={cn("absolute inset-0 p-5 flex flex-col justify-between", isRTL ? "text-right" : "text-left")}>
-            <p className="text-white/90 text-sm font-medium">{t('leaveRecord.permissionsBalance')}</p>
-            <div>
-              <span className="text-4xl font-bold text-white">{permissionSummary.remaining}</span>
-              <span className="text-white/80 text-sm mr-2 ml-2">{t('leaveRecord.hourAvailable')}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="relative rounded-2xl overflow-hidden h-28"
-          style={{ background: 'linear-gradient(135deg, #06b6d4 0%, #22d3ee 50%, #67e8f9 100%)' }}>
-          <div className={cn("absolute inset-0 p-5 flex flex-col justify-between", isRTL ? "text-right" : "text-left")}>
-            <p className="text-white/90 text-sm font-medium">{t('leaveRecord.extraDaysLabel')}</p>
-            <div>
-              <span className="text-4xl font-bold text-white">{overtimeSummary.totalDays}</span>
-              <span className="text-white/80 text-sm mr-2 ml-2">{language === 'ar' ? 'يوم' : 'days'}</span>
-            </div>
-          </div>
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4" dir={isRTL ? 'rtl' : 'ltr'}>
+        {([
+          { key: 'annual', ar: 'سنوية', en: 'Annual', icon: Palmtree, tone: 'bg-primary/10 text-primary' },
+          { key: 'sick', ar: 'مرضية', en: 'Sick', icon: HeartPulse, tone: 'bg-destructive/10 text-destructive' },
+          { key: 'casual', ar: 'عارضة', en: 'Casual', icon: Umbrella, tone: 'bg-warning/10 text-warning' },
+          { key: 'permissions', ar: 'الأذونات', en: 'Permissions', icon: Clock, tone: 'bg-success/10 text-success' },
+        ] as const).map(({ key, ar, en, icon: Icon, tone }) => (
+          <Card key={key} className="rounded-lg border-border shadow-sm min-w-0">
+            <CardContent className="p-4 space-y-4">
+              <div className="flex items-center gap-3">
+                <div className={cn('w-9 h-9 shrink-0 rounded-lg flex items-center justify-center', tone)}>
+                  <Icon className="w-5 h-5" />
+                </div>
+                <h3 className="font-semibold text-lg whitespace-pre-wrap break-words">{language === 'ar' ? ar : en}</h3>
+                <span className="text-xs text-muted-foreground ms-auto">{key === 'permissions' ? (language === 'ar' ? 'ساعة' : 'hours') : (language === 'ar' ? 'يوم' : 'days')}</span>
+              </div>
+              <dl className="grid grid-cols-3 gap-2 text-sm">
+                {([
+                  { field: 'total', ar: 'الإجمالي', en: 'Total', tone: 'text-muted-foreground' },
+                  { field: 'used', ar: 'مستخدم', en: 'Used', tone: 'text-destructive' },
+                  { field: 'remaining', ar: 'متبقي', en: 'Remaining', tone: 'text-success' },
+                ] as const).map(metric => (
+                  <div key={metric.field} className={cn('min-w-0 whitespace-pre-wrap break-words', metric.tone)}>
+                    <dt>{language === 'ar' ? metric.ar : metric.en}</dt>
+                    <dd className="text-xl font-bold tabular-nums">{balances[key][metric.field]}</dd>
+                  </div>
+                ))}
+              </dl>
+              {key === 'annual' && <p className="text-xs text-muted-foreground">{language === 'ar' ? `أيام العمل الإضافي: ${overtimeAddedLive}` : `Overtime days: ${overtimeAddedLive}`}</p>}
+            </CardContent>
+          </Card>
+        ))}
       </div>
 
       <div className={cn("flex items-center gap-2 justify-end", !isRTL && "justify-start")}>

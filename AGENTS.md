@@ -1,4 +1,5 @@
 # Project rules
+- Employee leave-history balance triplets use `employeeLeaveBalances` for display only; keep each entitlement separate and add approved overtime only to annual total so viewing a profile never mutates balances.
 - Roster W dates are derived through `rosterWorkDays` and paginated `fetchRosterWorkDays` across all roster views and allowance counts; boundary shifts use Cairo dates and genuine completed sessions, without inserting attendance rows or rewriting saved payroll.
 - Monthly attendance day totals use `fetchMonthlyAttendance` and `monthlyWorkDays`, which reuse `rosterWorkDays`; boundary evidence changes unique day counts, not recorded sessions or period hours, so rosters and monthly counters agree on overnight re-entry.
 - Experimental BLE Central testing is lazy-mounted in Site Settings and owns its own GATT connection/listeners; it must remain isolated from attendance, auth, routing, and persisted data.
