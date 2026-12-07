@@ -741,7 +741,6 @@ export const VehicleRegistry = ({ allowedStationIds, readOnly = false }: { allow
                 <p>{isAr ? 'سيتم حذف هذه السيارة نهائياً ولا يمكن التراجع.' : 'This vehicle will be permanently deleted.'}</p>
                 {deleteTarget && (
                   <div className="rounded-md border bg-muted/40 p-3 space-y-1">
-                    <div className="col-span-2 whitespace-pre-wrap break-words"><span className="text-muted-foreground">{isAr ? 'الرقم التأميني للسيارة:' : 'Vehicle Insurance Number:'}</span> {v.vehicle_insurance_number || '—'}</div>
                     <div><span className="text-muted-foreground">{isAr ? 'الكود:' : 'Code:'}</span> <span className="font-mono">{deleteTarget.vehicle_code}</span></div>
                     <div><span className="text-muted-foreground">{isAr ? 'السيارة:' : 'Vehicle:'}</span> {deleteTarget.brand} {deleteTarget.model} ({deleteTarget.year})</div>
                     <div><span className="text-muted-foreground">{isAr ? 'اللوحة:' : 'Plate:'}</span> <span className="font-mono">{deleteTarget.plate_number}</span></div>

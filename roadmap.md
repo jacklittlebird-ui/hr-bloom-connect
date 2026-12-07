@@ -37,3 +37,4 @@
 - [ ] Add employee leave-type filter without altering balances.
 - [ ] Add independent vehicle insurance number, driver/insurance license columns and private Drive vehicle attachments.
 - [ ] Print assigned driver's uploaded ID/license in vehicle letters via UUID linkage; verify save/reload/uploads/printing and regression tests.
+- [ ] Confirm fresh Google Drive workspace connection requested during vehicle changes; do not rely on previous workspace links.
