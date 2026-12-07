@@ -69,7 +69,7 @@ export function VehicleDocuments({ vehicle, isAr, onTaxLetterRequiredChange }: P
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <h3 className="font-semibold flex gap-2 items-center"><FileText className="h-4 w-4 text-primary" />{label}</h3>
           {isTax && <label className="flex items-center gap-2 text-sm font-medium">
-            <Switch checked={taxRequired} disabled={!canUpload || busy !== null} onCheckedChange={toggleTaxRequired} aria-label={isAr ? `${label}: ${requirementLabel}` : `${label}: ${requirementLabel}`} />
+            <Switch dir="ltr" checked={taxRequired} disabled={!canUpload || busy !== null} onCheckedChange={toggleTaxRequired} aria-label={isAr ? `${label}: ${requirementLabel}` : `${label}: ${requirementLabel}`} />
             <span className={taxRequired ? 'text-primary' : 'text-muted-foreground'}>{requirementLabel}</span>
           </label>}
         </div>
