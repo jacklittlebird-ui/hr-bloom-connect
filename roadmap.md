@@ -38,3 +38,6 @@
 - [x] Add independent vehicle insurance number, driver/insurance license columns and private Drive vehicle attachments; signed-in save/reload and three uploads/preview/delete verified.
 - [x] Print assigned driver's uploaded ID/license in vehicle letters via UUID linkage; both real test scans loaded and print invoked; 22 regression tests passed. Mobile verification blocked by existing session reset on narrow viewports; desktop verified.
 - [x] Confirm fresh Google Drive workspace connection requested during vehicle changes; linked new connection and verified folder access, real uploads/read/delete with the new credentials.
+
+- [ ] Vehicle documents: tax letter (خطاب ضرائب) with required / not required toggle
+- [ ] Connect Google Drive in the new workspace and redeploy document functions
