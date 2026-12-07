@@ -5,6 +5,7 @@ export const VEHICLE_DOCUMENT_LABELS = [
   { type: 'vehicle_license', ar: 'رخصة السيارة', en: 'Vehicle license' },
   { type: 'advertising_license', ar: 'رخصة الإعلان', en: 'Advertising license' },
   { type: 'driver_insurance', ar: 'تأمينات السائق', en: 'Driver insurance' },
+  { type: 'tax_letter', ar: 'خطاب ضرائب', en: 'Tax letter' },
 ] as const;
 export async function invokeVehicleDocuments(body: Record<string, unknown>) {
   const { data, error } = await supabase.functions.invoke('vehicle-docs', { body });

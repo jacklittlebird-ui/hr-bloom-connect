@@ -33,6 +33,7 @@ interface Vehicle {
   status: string;
   insured_driver_name: string | null;
   insurance_number: string | null;
+  tax_letter_required: boolean;
 }
 
 type LicenseType = 'all' | 'vehicle' | 'curtains' | 'transport';
@@ -68,7 +69,7 @@ export const VehicleLicenseTracking = ({ allowedStationIds }: { allowedStationId
     const fetchAll = async (showLoader = true) => {
       if (showLoader) setLoading(true);
       const [{ data: v }, { data: s }] = await Promise.all([
-        supabase.from('vehicles').select('id, vehicle_code, brand, model, plate_number, station_id, license_start_date, license_end_date, curtains_license_start, curtains_license_end, transport_license_start, transport_license_end, status, insured_driver_name, insurance_number').order('vehicle_code'),
+        supabase.from('vehicles').select('id, vehicle_code, brand, model, plate_number, station_id, license_start_date, license_end_date, curtains_license_start, curtains_license_end, transport_license_start, transport_license_end, status, insured_driver_name, insurance_number, tax_letter_required').order('vehicle_code'),
         supabase.from('stations').select('id, name_ar, name_en, code').eq('is_active', true).order('name_ar'),
       ]);
       if (v) setVehicles((scopeIds ? (v as any[]).filter((x) => x.station_id && scopeIds.has(x.station_id)) : v) as unknown as Vehicle[]);
@@ -271,7 +272,7 @@ export const VehicleLicenseTracking = ({ allowedStationIds }: { allowedStationId
       <Dialog open={!!documentVehicle} onOpenChange={o => { if (!o) setDocumentVehicle(null); }}>
         <DialogContent className="max-w-2xl max-h-[85dvh] overflow-y-auto" dir={isRTL ? 'rtl' : 'ltr'}>
           <DialogHeader><DialogTitle>{isAr ? 'مستندات السيارة' : 'Vehicle documents'} — {documentVehicle?.vehicle_code} — {documentVehicle?.plate_number}</DialogTitle></DialogHeader>
-          {documentVehicle && <VehicleDocuments key={documentVehicle.id} vehicle={documentVehicle} isAr={isAr} />}
+          {documentVehicle && <VehicleDocuments key={documentVehicle.id} vehicle={documentVehicle} isAr={isAr} onTaxLetterRequiredChange={(required) => { setVehicles(list => list.map(x => x.id === documentVehicle.id ? { ...x, tax_letter_required: required } : x)); setDocumentVehicle(x => x ? { ...x, tax_letter_required: required } : x); }} />}
         </DialogContent>
       </Dialog>
       {/* KPI Panel — aggregate of all 3 license types per vehicle */}

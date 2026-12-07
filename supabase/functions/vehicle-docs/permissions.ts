@@ -1,4 +1,4 @@
-export const VEHICLE_DOCUMENT_TYPES = ['vehicle_license', 'advertising_license', 'driver_insurance'] as const;
+export const VEHICLE_DOCUMENT_TYPES = ['vehicle_license', 'advertising_license', 'driver_insurance', 'tax_letter'] as const;
 export const DRIVER_DOCUMENT_TYPES = ['national_id', 'driving_license'] as const;
 export const MAX_DOCUMENT_BYTES = 400 * 1024;
 export function canManageVehicleDocuments(roles: string[]) {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Upload, Eye, Printer, Trash2, Loader2, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { PrintStudio } from '@/components/employees/docs/PrintStudio';
 import { supabase } from '@/integrations/supabase/client';
@@ -10,15 +11,24 @@ import { formatDate } from '@/lib/utils';
 import { VEHICLE_DOCUMENT_LABELS, invokeVehicleDocuments, vehicleDocumentBlob, blobBase64 } from '@/lib/vehicleDocuments';
 import { useAuth } from '@/contexts/AuthContext';
 
-interface Props { vehicle: { id: string; vehicle_code: string; plate_number: string }; isAr: boolean }
+interface Props { vehicle: { id: string; vehicle_code: string; plate_number: string; tax_letter_required?: boolean }; isAr: boolean; onTaxLetterRequiredChange?: (required: boolean) => void }
 interface DocumentRow { id: string; type: string; name: string; uploaded_at: string; size_bytes: number }
-export function VehicleDocuments({ vehicle, isAr }: Props) {
+export function VehicleDocuments({ vehicle, isAr, onTaxLetterRequiredChange }: Props) {
   const { user } = useAuth();
   const canUpload = user && ['admin', 'hr', 'station_vehicle_manager', 'station_manager', 'station_hr', 'area_manager'].includes(user.role);
   const [docs, setDocs] = useState<DocumentRow[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ url: string; mime: string; title: string } | null>(null);
   const [printing, setPrinting] = useState(false);
+  const [taxRequired, setTaxRequired] = useState(!!vehicle.tax_letter_required);
+  const toggleTaxRequired = async (required: boolean) => {
+    setBusy('tax_letter');
+    try {
+      await invokeVehicleDocuments({ action: 'set_tax_letter_required', vehicle_id: vehicle.id, required });
+      setTaxRequired(required); onTaxLetterRequiredChange?.(required);
+      toast.success(required ? (isAr ? 'خطاب الضرائب مطلوب' : 'Tax letter required') : (isAr ? 'خطاب الضرائب غير مطلوب' : 'Tax letter not required'));
+    } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
+  };
   const inputs = useRef<Record<string, HTMLInputElement | null>>({});
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('vehicle_documents').select('id,type,name,uploaded_at,size_bytes').eq('vehicle_id', vehicle.id).order('type');
@@ -52,12 +62,21 @@ export function VehicleDocuments({ vehicle, isAr }: Props) {
   return <div className="space-y-3">
     {VEHICLE_DOCUMENT_LABELS.map(t => {
       const doc = docs.find(d => d.type === t.type); const label = isAr ? t.ar : t.en;
+      const isTax = t.type === 'tax_letter';
+      const notRequired = isTax && !taxRequired;
+      const requirementLabel = taxRequired ? (isAr ? 'مطلوب' : 'Required') : (isAr ? 'غير مطلوب' : 'Not required');
       return <div key={t.type} className="border-b border-border py-3 space-y-2">
-        <h3 className="font-semibold flex gap-2 items-center"><FileText className="h-4 w-4 text-primary" />{label}</h3>
-        <p className="text-xs text-muted-foreground whitespace-pre-wrap break-words">{doc ? `${formatDate(doc.uploaded_at)} — ${Math.round(doc.size_bytes / 1024)} KB` : (isAr ? 'لم يُرفع بعد' : 'Not uploaded')}</p>
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <h3 className="font-semibold flex gap-2 items-center"><FileText className="h-4 w-4 text-primary" />{label}</h3>
+          {isTax && <label className="flex items-center gap-2 text-sm font-medium">
+            <Switch checked={taxRequired} disabled={!canUpload || busy !== null} onCheckedChange={toggleTaxRequired} aria-label={isAr ? `${label}: ${requirementLabel}` : `${label}: ${requirementLabel}`} />
+            <span className={taxRequired ? 'text-primary' : 'text-muted-foreground'}>{requirementLabel}</span>
+          </label>}
+        </div>
+        <p className="text-xs text-muted-foreground whitespace-pre-wrap break-words">{doc ? `${formatDate(doc.uploaded_at)} — ${Math.round(doc.size_bytes / 1024)} KB` : notRequired ? (isAr ? 'غير مطلوب لهذه السيارة' : 'Not required for this vehicle') : (isAr ? 'لم يُرفع بعد' : 'Not uploaded')}</p>
         <input type="file" accept="application/pdf,image/*" className="hidden" aria-label={isAr ? `رفع ${label}` : `Upload ${label}`} ref={el => { inputs.current[t.type] = el; }} onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) upload(t.type, label, file); }} />
         <div className="flex gap-2 flex-wrap">
-          {canUpload && <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => inputs.current[t.type]?.click()}>{busy === t.type ? <Loader2 className="h-4 w-4 me-1 animate-spin" /> : <Upload className="h-4 w-4 me-1" />}{doc ? (isAr ? 'استبدال' : 'Replace') : (isAr ? `رفع ${label}` : `Upload ${label}`)}</Button>}
+          {canUpload && (!notRequired || doc) && <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => inputs.current[t.type]?.click()}>{busy === t.type ? <Loader2 className="h-4 w-4 me-1 animate-spin" /> : <Upload className="h-4 w-4 me-1" />}{doc ? (isAr ? 'استبدال' : 'Replace') : (isAr ? `رفع ${label}` : `Upload ${label}`)}</Button>}
           {doc && <><Button size="sm" variant="outline" disabled={busy !== null} onClick={() => open(doc, label, false)}><Eye className="h-4 w-4 me-1" />{isAr ? 'معاينة' : 'Preview'}</Button><Button size="sm" variant="outline" disabled={busy !== null} onClick={() => open(doc, label, true)}><Printer className="h-4 w-4 me-1" />{isAr ? 'طباعة' : 'Print'}</Button>{canUpload && <Button size="icon" variant="ghost" disabled={busy !== null} aria-label={isAr ? `حذف ${label}` : `Delete ${label}`} onClick={() => remove(doc)}><Trash2 className="h-4 w-4 text-destructive" /></Button>}</>}
         </div>
       </div>;

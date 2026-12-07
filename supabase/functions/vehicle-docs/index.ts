@@ -10,6 +10,7 @@ const Schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('upload'), vehicle_id: z.string().uuid(), type: z.enum(VEHICLE_DOCUMENT_TYPES), file_name: z.string().min(1).max(200), mime: z.enum(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']), data: z.string().min(1).max(550000) }),
   z.object({ action: z.literal('view'), vehicle_id: z.string().uuid(), id: z.string().uuid() }),
   z.object({ action: z.literal('delete'), vehicle_id: z.string().uuid(), id: z.string().uuid() }),
+  z.object({ action: z.literal('set_tax_letter_required'), vehicle_id: z.string().uuid(), required: z.boolean() }),
   z.object({ action: z.literal('driver_document'), vehicle_id: z.string().uuid(), type: z.enum(DRIVER_DOCUMENT_TYPES) }),
 ]);
 class DriveError extends Error { constructor(public status: number, public details: string) { super(`Drive [${status}]: ${details}`); } }
@@ -64,7 +65,13 @@ Deno.serve(async req => {
       const response = await drive(`/drive/v3/files/${encodeURIComponent(doc.drive_file_id)}?alt=media`);
       return json({ mime: doc.mime_type, name: doc.name, data: base64(new Uint8Array(await response.arrayBuffer())) });
     }
-    if ((body.action === 'upload' || body.action === 'delete') && !canManageVehicleDocuments(roles)) return json({ error: 'forbidden' }, 403);
+    if ((body.action === 'upload' || body.action === 'delete' || body.action === 'set_tax_letter_required') && !canManageVehicleDocuments(roles)) return json({ error: 'forbidden' }, 403);
+    if (body.action === 'set_tax_letter_required') {
+      // Only the requirement flag is written; an uploaded letter is kept either way.
+      const { error } = await admin.from('vehicles').update({ tax_letter_required: body.required }).eq('id', vehicle.id);
+      if (error) throw error;
+      return json({ ok: true, required: body.required });
+    }
     if (body.action === 'upload') {
       let bytes: Uint8Array;
       try { bytes = Uint8Array.from(atob(body.data), c => c.charCodeAt(0)); } catch { return json({ error: 'invalid_file' }, 400); }

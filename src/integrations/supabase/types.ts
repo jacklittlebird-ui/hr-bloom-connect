@@ -3830,6 +3830,7 @@ export type Database = {
           plate_number: string
           station_id: string | null
           status: string
+          tax_letter_required: boolean
           transport_license_end: string | null
           transport_license_start: string | null
           updated_at: string
@@ -3866,6 +3867,7 @@ export type Database = {
           plate_number: string
           station_id?: string | null
           status?: string
+          tax_letter_required?: boolean
           transport_license_end?: string | null
           transport_license_start?: string | null
           updated_at?: string
@@ -3901,6 +3903,7 @@ export type Database = {
           plate_number?: string
           station_id?: string | null
           status?: string
+          tax_letter_required?: boolean
           transport_license_end?: string | null
           transport_license_start?: string | null
           updated_at?: string
