@@ -13,6 +13,8 @@ import { StationCombobox, StationOption } from './StationCombobox';
 import { exportVehiclePdf } from '@/lib/vehiclePdfExport';
 import { exportVehicleWord } from '@/lib/vehicleWordExport';
 import { toast } from 'sonner';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { VehicleDocuments } from './VehicleDocuments';
 import { usePersistedState } from '@/hooks/usePersistedState';
 
 interface Vehicle {
@@ -29,6 +31,8 @@ interface Vehicle {
   transport_license_start: string | null;
   transport_license_end: string | null;
   status: string;
+  insured_driver_name: string | null;
+  insurance_number: string | null;
 }
 
 type LicenseType = 'all' | 'vehicle' | 'curtains' | 'transport';
@@ -52,6 +56,7 @@ export const VehicleLicenseTracking = ({ allowedStationIds }: { allowedStationId
   const scopeIds = allowedStationIds && allowedStationIds.length ? new Set(allowedStationIds) : null;
   const isAr = language === 'ar';
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [documentVehicle, setDocumentVehicle] = useState<Vehicle | null>(null);
   const [stations, setStations] = useState<StationOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = usePersistedState<string>('hr_vehicles_lic_search', '');
@@ -63,7 +68,7 @@ export const VehicleLicenseTracking = ({ allowedStationIds }: { allowedStationId
     const fetchAll = async (showLoader = true) => {
       if (showLoader) setLoading(true);
       const [{ data: v }, { data: s }] = await Promise.all([
-        supabase.from('vehicles').select('id, vehicle_code, brand, model, plate_number, station_id, license_start_date, license_end_date, curtains_license_start, curtains_license_end, transport_license_start, transport_license_end, status').order('vehicle_code'),
+        supabase.from('vehicles').select('id, vehicle_code, brand, model, plate_number, station_id, license_start_date, license_end_date, curtains_license_start, curtains_license_end, transport_license_start, transport_license_end, status, insured_driver_name, insurance_number').order('vehicle_code'),
         supabase.from('stations').select('id, name_ar, name_en, code').eq('is_active', true).order('name_ar'),
       ]);
       if (v) setVehicles((scopeIds ? (v as any[]).filter((x) => x.station_id && scopeIds.has(x.station_id)) : v) as unknown as Vehicle[]);
@@ -121,6 +126,7 @@ export const VehicleLicenseTracking = ({ allowedStationIds }: { allowedStationId
     const rows = [[
       isAr ? 'الكود' : 'Code', isAr ? 'الماركة' : 'Brand', isAr ? 'الموديل' : 'Model',
       isAr ? 'اللوحة' : 'Plate', isAr ? 'المحطة' : 'Station',
+      isAr ? 'السائق' : 'Driver', isAr ? 'تأمين السائق' : 'Driver Insurance Number',
       isAr ? 'بداية الترخيص' : 'License Start', isAr ? 'نهاية الترخيص' : 'License End',
       isAr ? 'بداية الستائر' : 'Curtains Start', isAr ? 'نهاية الستائر' : 'Curtains End',
       isAr ? 'بداية النقل' : 'Transport Start', isAr ? 'نهاية النقل' : 'Transport End',
@@ -130,6 +136,7 @@ export const VehicleLicenseTracking = ({ allowedStationIds }: { allowedStationId
       rows.push([
         v.vehicle_code, v.brand, v.model, v.plate_number,
         st ? (isAr ? st.name_ar : st.name_en) : '',
+        v.insured_driver_name || '', v.insurance_number || '',
         v.license_start_date || '', v.license_end_date || '',
         v.curtains_license_start || '', v.curtains_license_end || '',
         v.transport_license_start || '', v.transport_license_end || '',
@@ -162,6 +169,8 @@ export const VehicleLicenseTracking = ({ allowedStationIds }: { allowedStationId
         { header: 'السيارة', key: 'vehicle' },
         { header: 'اللوحة', key: 'plate' },
         { header: 'المحطة', key: 'station' },
+        { header: 'السائق', key: 'driver' },
+        { header: 'تأمين السائق', key: 'driverInsurance' },
         { header: 'بداية الترخيص', key: 'ls' },
         { header: 'نهاية الترخيص', key: 'le' },
         { header: 'نهاية الستائر', key: 'ce' },
@@ -182,6 +191,8 @@ export const VehicleLicenseTracking = ({ allowedStationIds }: { allowedStationId
           vehicle: `${v.brand} ${v.model}`,
           plate: v.plate_number,
           station: v.station_id ? (stationMap[v.station_id]?.name_ar || '-') : 'غير مخصص',
+          driver: v.insured_driver_name || '—',
+          driverInsurance: v.insurance_number || '—',
           ls: v.license_start_date || '—',
           le: v.license_end_date || '—',
           ce: v.curtains_license_end || '—',
@@ -257,6 +268,12 @@ export const VehicleLicenseTracking = ({ allowedStationIds }: { allowedStationId
 
   return (
     <div className="space-y-4">
+      <Dialog open={!!documentVehicle} onOpenChange={o => { if (!o) setDocumentVehicle(null); }}>
+        <DialogContent className="max-w-2xl max-h-[85dvh] overflow-y-auto" dir={isRTL ? 'rtl' : 'ltr'}>
+          <DialogHeader><DialogTitle>{isAr ? 'مستندات السيارة' : 'Vehicle documents'} — {documentVehicle?.vehicle_code} — {documentVehicle?.plate_number}</DialogTitle></DialogHeader>
+          {documentVehicle && <VehicleDocuments key={documentVehicle.id} vehicle={documentVehicle} isAr={isAr} />}
+        </DialogContent>
+      </Dialog>
       {/* KPI Panel — aggregate of all 3 license types per vehicle */}
       <Card className="border-primary/20">
         <CardHeader className="pb-3">
@@ -425,6 +442,9 @@ export const VehicleLicenseTracking = ({ allowedStationIds }: { allowedStationId
                       <TableHead>{isAr ? 'السيارة' : 'Vehicle'}</TableHead>
                       <TableHead>{isAr ? 'اللوحة' : 'Plate'}</TableHead>
                       <TableHead>{isAr ? 'المحطة' : 'Station'}</TableHead>
+                      <TableHead>{isAr ? 'السائق' : 'Driver'}</TableHead>
+                      <TableHead>{isAr ? 'تأمين السائق' : 'Driver Insurance Number'}</TableHead>
+                      <TableHead>{isAr ? 'المستندات' : 'Documents'}</TableHead>
                       {(filter === 'all' || filter === 'vehicle') && <TableHead>{isAr ? 'ترخيص السيارة' : 'Vehicle License'}</TableHead>}
                       {(filter === 'all' || filter === 'curtains') && <TableHead>{isAr ? 'ترخيص الستائر' : 'Curtains License'}</TableHead>}
                       {(filter === 'all' || filter === 'transport') && <TableHead>{isAr ? 'النقل البري' : 'Transport License'}</TableHead>}
@@ -439,6 +459,9 @@ export const VehicleLicenseTracking = ({ allowedStationIds }: { allowedStationId
                         </TableCell>
                         <TableCell className="font-mono">{v.plate_number}</TableCell>
                         <TableCell>{stationName(v.station_id)}</TableCell>
+                        <TableCell className="whitespace-pre-wrap break-words max-w-48">{v.insured_driver_name || '—'}</TableCell>
+                        <TableCell className="whitespace-pre-wrap break-words">{v.insurance_number || '—'}</TableCell>
+                        <TableCell><Button size="sm" variant="outline" onClick={() => setDocumentVehicle(v)}><FileText className="h-4 w-4 me-1" />{isAr ? 'المستندات' : 'Documents'}</Button></TableCell>
                         {(filter === 'all' || filter === 'vehicle') && (
                           <TableCell><LicenseCell start={v.license_start_date} end={v.license_end_date} label={isAr ? 'ترخيص السيارة' : 'Vehicle'} /></TableCell>
                         )}
@@ -465,6 +488,11 @@ export const VehicleLicenseTracking = ({ allowedStationIds }: { allowedStationId
                         <div className="text-xs mt-1">{stationName(v.station_id)}</div>
                       </div>
                       <Badge variant="outline" className="text-xs shrink-0">{v.vehicle_code}</Badge>
+                    </div>
+                    <div className="mt-2 space-y-2 text-sm whitespace-pre-wrap break-words">
+                      <p>{isAr ? 'السائق: ' : 'Driver: '}{v.insured_driver_name || '—'}</p>
+                      <p>{isAr ? 'تأمين السائق: ' : 'Driver insurance: '}{v.insurance_number || '—'}</p>
+                      <Button size="sm" variant="outline" onClick={() => setDocumentVehicle(v)}><FileText className="h-4 w-4 me-1" />{isAr ? 'المستندات' : 'Documents'}</Button>
                     </div>
                     <div className="grid grid-cols-1 gap-2 mt-2">
                       {(filter === 'all' || filter === 'vehicle') && (

@@ -20,3 +20,6 @@
 - Leave approvals (annual/casual/sick) are blocked by DB trigger `enforce_leave_balance` when remaining balance can't cover all days — so no approval path can create negative balances.
 - GPS check-in sends ~3s of live watchPosition samples (`collectGpsSamples`); gps-checkin rejects mock-location fingerprints via `fakeGps.ts` (zero jitter with zero/missing altitude or rounded accuracy, or zero altitude with frozen/rounded readings) — browsers can't read Android's mock flag, so this catches Fake GPS on days the employee never came. Old clients without samples are not blocked.
 - Employee document scans (national ID, certificates…) are compressed client-side to ≤400 KB (`src/lib/compressDocument.ts`) and stored on the linked Google Drive via the `employee-docs` function (admin/HR only), one row per employee+type; re-upload replaces and deletes the old Drive file — keeps sensitive files out of public links.
+
+- Vehicle insurance uses vehicle_insurance_number independently of the insured driver's insurance_number; driver_employee_id is the authoritative link for personal-document printing, with unambiguous legacy matches only.
+- Vehicle scans use vehicle-docs and private Drive folders with 400 KB compression, metadata scoped through existing vehicle RLS and server-only writes; driver ID/license retrieval retains admin/HR-only employee document access.

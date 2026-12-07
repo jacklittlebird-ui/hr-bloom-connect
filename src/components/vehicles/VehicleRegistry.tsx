@@ -41,6 +41,8 @@ interface Vehicle {
   transport_license_end: string | null;
   insured_driver_name: string | null;
   insurance_number: string | null;
+  vehicle_insurance_number: string | null;
+  driver_employee_id: string | null;
   station_id: string | null;
   status: string;
   notes: string | null;
@@ -62,6 +64,8 @@ const emptyForm = {
   transport_license_start: '', transport_license_end: '',
   insured_driver_name: '', insurance_number: '', notes: '', status: 'active',
   station_id: null as string | null,
+  driver_employee_id: null as string | null,
+  vehicle_insurance_number: '',
   engine_capacity_liters: '' as string | number,
   cylinders_count: '' as string | number,
   passengers_count: '' as string | number,
@@ -166,6 +170,7 @@ export const VehicleRegistry = ({ allowedStationIds, readOnly = false }: { allow
         transport_license_end: form.transport_license_end || null,
         insured_driver_name: form.insured_driver_name || null,
         insurance_number: form.insurance_number || null,
+        vehicle_insurance_number: form.vehicle_insurance_number.trim() || null,
         notes: form.notes || null,
         station_id: form.station_id || null,
         engine_capacity_liters: form.engine_capacity_liters === '' ? null : Number(form.engine_capacity_liters),
@@ -207,6 +212,8 @@ export const VehicleRegistry = ({ allowedStationIds, readOnly = false }: { allow
       transport_license_start: v.transport_license_start || '', transport_license_end: v.transport_license_end || '',
       insured_driver_name: v.insured_driver_name || '', insurance_number: v.insurance_number || '',
       notes: v.notes || '', status: v.status, station_id: v.station_id,
+      vehicle_insurance_number: v.vehicle_insurance_number || '',
+      driver_employee_id: v.driver_employee_id,
       engine_capacity_liters: v.engine_capacity_liters ?? '',
       cylinders_count: v.cylinders_count ?? '',
       passengers_count: v.passengers_count ?? '',
@@ -295,6 +302,7 @@ export const VehicleRegistry = ({ allowedStationIds, readOnly = false }: { allow
       isAr ? 'الكود' : 'Code', isAr ? 'الماركة' : 'Brand', isAr ? 'الموديل' : 'Model',
       isAr ? 'سنة' : 'Year', isAr ? 'اللوحة' : 'Plate', isAr ? 'اللون' : 'Color',
       isAr ? 'المحطة' : 'Station', isAr ? 'السائق' : 'Driver',
+      isAr ? 'الرقم التأميني للسيارة' : 'Vehicle Insurance Number',
       isAr ? 'نهاية الترخيص' : 'License End', isAr ? 'الحالة' : 'Status',
     ]];
     filtered.forEach((v) => {
@@ -302,7 +310,7 @@ export const VehicleRegistry = ({ allowedStationIds, readOnly = false }: { allow
       rows.push([
         v.vehicle_code, v.brand, v.model, String(v.year), v.plate_number, v.color || '',
         st ? (isAr ? st.name_ar : st.name_en) : (isAr ? 'غير مخصص' : 'Unassigned'),
-        v.insured_driver_name || '', v.license_end_date || '', v.status,
+        v.insured_driver_name || '', v.vehicle_insurance_number || '', v.license_end_date || '', v.status,
       ]);
     });
     const csv = '\uFEFF' + rows.map((r) => r.map((c) => `"${(c || '').replace(/"/g, '""')}"`).join(',')).join('\n');
@@ -330,7 +338,8 @@ export const VehicleRegistry = ({ allowedStationIds, readOnly = false }: { allow
         return st ? (isAr ? st.name_ar : st.name_en) : (isAr ? 'غير مخصص' : 'Unassigned');
       }},
       { header: isAr ? 'السائق' : 'Driver', accessor: (v: Vehicle) => v.insured_driver_name || '' },
-      { header: isAr ? 'رقم التأمين' : 'Insurance #', accessor: (v: Vehicle) => v.insurance_number || '' },
+      { header: isAr ? 'الرقم التأميني للسيارة' : 'Vehicle Insurance Number', accessor: (v: Vehicle) => v.vehicle_insurance_number || '' },
+      { header: isAr ? 'تأمين السائق' : 'Driver Insurance Number', accessor: (v: Vehicle) => v.insurance_number || '' },
       { header: isAr ? 'رقم الماتور' : 'Engine #', accessor: (v: Vehicle) => v.engine_number || '' },
       { header: isAr ? 'رقم الشاسيه' : 'Chassis #', accessor: (v: Vehicle) => v.chassis_number || '' },
       { header: isAr ? 'السعة (سي سي)' : 'Engine (CC)', accessor: (v: Vehicle) => v.engine_capacity_liters ?? '' },
@@ -502,10 +511,12 @@ export const VehicleRegistry = ({ allowedStationIds, readOnly = false }: { allow
                   isAr={isAr}
                   value={form.insured_driver_name}
                   insuranceNumber={form.insurance_number}
-                  onChange={(name, ins) => setForm((p) => ({ ...p, insured_driver_name: name, insurance_number: ins }))}
+                  employeeId={form.driver_employee_id}
+                  onChange={(name, ins, employeeId) => setForm((p) => ({ ...p, insured_driver_name: name, insurance_number: ins, driver_employee_id: employeeId }))}
                 />
 
-                {renderField(isAr ? 'الرقم التأميني' : 'Insurance Number', 'insurance_number', 'text')}
+                {renderField(isAr ? 'تأمين السائق' : 'Driver Insurance Number', 'insurance_number', 'text')}
+                {renderField(isAr ? 'الرقم التأميني للسيارة' : 'Vehicle Insurance Number', 'vehicle_insurance_number', 'text')}
                 <div className="space-y-1">
                   <Label className="text-xs">{isAr ? 'الحالة' : 'Status'}</Label>
                   <Select value={form.status} onValueChange={(v) => setForm((p) => ({ ...p, status: v }))}>
@@ -642,6 +653,7 @@ export const VehicleRegistry = ({ allowedStationIds, readOnly = false }: { allow
                     <TableHead>{isAr ? 'المحطة' : 'Station'}</TableHead>
                     <TableHead>{isAr ? 'نهاية الترخيص' : 'License End'}</TableHead>
                     <TableHead>{isAr ? 'السائق' : 'Driver'}</TableHead>
+                    <TableHead>{isAr ? 'الرقم التأميني للسيارة' : 'Vehicle Insurance Number'}</TableHead>
                     <TableHead>{isAr ? 'الحالة' : 'Status'}</TableHead>
                     <TableHead>{isAr ? 'إجراءات' : 'Actions'}</TableHead>
                   </TableRow>
@@ -656,6 +668,7 @@ export const VehicleRegistry = ({ allowedStationIds, readOnly = false }: { allow
                       <TableCell>{stationName(v.station_id)}</TableCell>
                       <TableCell>{v.license_end_date || '-'}</TableCell>
                       <TableCell className="whitespace-pre-wrap break-words max-w-[160px]">{v.insured_driver_name || '-'}</TableCell>
+                      <TableCell className="whitespace-pre-wrap break-words">{v.vehicle_insurance_number || '—'}</TableCell>
                       <TableCell>{statusBadge(v.status)}</TableCell>
                       <TableCell>
                         <div className="flex gap-1">
@@ -700,6 +713,7 @@ export const VehicleRegistry = ({ allowedStationIds, readOnly = false }: { allow
                     {statusBadge(v.status)}
                   </div>
                   <div className="grid grid-cols-2 gap-2 mt-2 text-xs">
+                    <div className="col-span-2 whitespace-pre-wrap break-words"><span className="text-muted-foreground">{isAr ? 'الرقم التأميني للسيارة:' : 'Vehicle Insurance Number:'}</span> {v.vehicle_insurance_number || '—'}</div>
                     <div><span className="text-muted-foreground">{isAr ? 'الكود:' : 'Code:'}</span> <span className="font-mono">{v.vehicle_code}</span></div>
                     <div><span className="text-muted-foreground">{isAr ? 'ترخيص:' : 'Lic.:'}</span> {v.license_end_date || '-'}</div>
                     {v.insured_driver_name && <div className="col-span-2 whitespace-pre-wrap break-words"><span className="text-muted-foreground">{isAr ? 'السائق:' : 'Driver:'}</span> {v.insured_driver_name}</div>}
@@ -727,6 +741,7 @@ export const VehicleRegistry = ({ allowedStationIds, readOnly = false }: { allow
                 <p>{isAr ? 'سيتم حذف هذه السيارة نهائياً ولا يمكن التراجع.' : 'This vehicle will be permanently deleted.'}</p>
                 {deleteTarget && (
                   <div className="rounded-md border bg-muted/40 p-3 space-y-1">
+                    <div className="col-span-2 whitespace-pre-wrap break-words"><span className="text-muted-foreground">{isAr ? 'الرقم التأميني للسيارة:' : 'Vehicle Insurance Number:'}</span> {v.vehicle_insurance_number || '—'}</div>
                     <div><span className="text-muted-foreground">{isAr ? 'الكود:' : 'Code:'}</span> <span className="font-mono">{deleteTarget.vehicle_code}</span></div>
                     <div><span className="text-muted-foreground">{isAr ? 'السيارة:' : 'Vehicle:'}</span> {deleteTarget.brand} {deleteTarget.model} ({deleteTarget.year})</div>
                     <div><span className="text-muted-foreground">{isAr ? 'اللوحة:' : 'Plate:'}</span> <span className="font-mono">{deleteTarget.plate_number}</span></div>
@@ -785,7 +800,8 @@ export const VehicleRegistry = ({ allowedStationIds, readOnly = false }: { allow
                   <Row label={isAr ? 'المحطة' : 'Station'} value={stationName(v.station_id)} />
                   <Row label={isAr ? 'الحالة' : 'Status'} value={statusBadge(v.status)} />
                   <Row label={isAr ? 'اسم السائق المؤمن عليه' : 'Insured Driver'} value={v.insured_driver_name || '-'} />
-                  <Row label={isAr ? 'الرقم التأميني' : 'Insurance Number'} value={v.insurance_number || '-'} />
+                  <Row label={isAr ? 'تأمين السائق' : 'Driver Insurance Number'} value={v.insurance_number || '-'} />
+                  <Row label={isAr ? 'الرقم التأميني للسيارة' : 'Vehicle Insurance Number'} value={v.vehicle_insurance_number || '-'} />
                   <Row label={isAr ? 'بداية الترخيص' : 'License Start'} value={v.license_start_date || '-'} />
                   <Row label={isAr ? 'نهاية الترخيص' : 'License End'} value={v.license_end_date || '-'} />
                   <Row label={isAr ? 'بداية ترخيص الستائر' : 'Curtains License Start'} value={v.curtains_license_start || '-'} />

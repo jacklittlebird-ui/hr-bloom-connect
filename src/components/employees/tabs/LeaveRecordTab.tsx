@@ -13,6 +13,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
+import { Check, ChevronsUpDown } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 
 interface LeaveRecordTabProps {
   employee: Employee;
@@ -96,6 +99,7 @@ const leaveTypeLabels: Record<string, { en: string; ar: string }> = {
   sick: { en: 'Sick Leave', ar: 'إجازة مرضية' },
   casual: { en: 'Casual Leave', ar: 'إجازة عارضة' },
   unpaid: { en: 'Unpaid Leave', ar: 'إجازة بدون راتب' },
+  marriage: { en: 'Marriage Leave', ar: 'إجازة زواج' },
 };
 
 const permissionTypeLabels: Record<string, { en: string; ar: string }> = {
@@ -359,6 +363,14 @@ const LeavesContent = ({ leaves, summary, employeeId, onRefresh }: {
   const { t, isRTL, language } = useLanguage();
   const [editData, setEditData] = useState<LeaveRecord | null>(null);
   const [saving, setSaving] = useState(false);
+  const [leaveTypeFilter, setLeaveTypeFilter] = useState('all');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const visibleLeaves = useMemo(() => leaves.filter(r => leaveTypeFilter === 'all' || r.leaveType === leaveTypeFilter), [leaves, leaveTypeFilter]);
+  const filteredSummary = useMemo(() => ({
+    approvedCount: visibleLeaves.filter(r => r.status === 'approved').length,
+    pendingCount: visibleLeaves.filter(r => r.status === 'pending').length,
+    rejectedCount: visibleLeaves.filter(r => r.status === 'rejected').length,
+  }), [visibleLeaves]);
 
   const handleSave = async () => {
     if (!editData) return;
@@ -389,8 +401,28 @@ const LeavesContent = ({ leaves, summary, employeeId, onRefresh }: {
 
   return (
     <div className="space-y-5">
+      <Popover open={filterOpen} onOpenChange={setFilterOpen}>
+        <PopoverTrigger asChild>
+          <Button variant="outline" role="combobox" aria-label={language === 'ar' ? 'نوع الإجازة' : 'Leave type'} aria-expanded={filterOpen} className="w-72 max-w-full justify-between">
+            {leaveTypeFilter === 'all' ? (language === 'ar' ? 'كل أنواع الإجازات' : 'All leave types') : leaveTypeLabels[leaveTypeFilter]?.[language === 'ar' ? 'ar' : 'en']}
+            <ChevronsUpDown className="h-4 w-4 shrink-0" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-80 max-w-[90vw] p-0" align="start">
+          <Command>
+            <CommandInput placeholder={language === 'ar' ? 'نوع الإجازة' : 'Leave type'} />
+            <CommandList><CommandEmpty>{language === 'ar' ? 'لا توجد نتائج' : 'No results'}</CommandEmpty><CommandGroup>
+              {[['all', language === 'ar' ? 'كل أنواع الإجازات' : 'All leave types'], ...Object.entries(leaveTypeLabels).map(([key, label]) => [key, language === 'ar' ? label.ar : label.en])].map(([key, label]) => (
+                <CommandItem key={key} value={label} onSelect={() => { setLeaveTypeFilter(key); setFilterOpen(false); }}>
+                  <Check className={cn('me-2 h-4 w-4', leaveTypeFilter === key ? 'opacity-100' : 'opacity-0')} />{label}
+                </CommandItem>
+              ))}
+            </CommandGroup></CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
       <StatusSummaryCards
-        approved={summary.approvedCount} pending={summary.pendingCount} rejected={summary.rejectedCount}
+        approved={filteredSummary.approvedCount} pending={filteredSummary.pendingCount} rejected={filteredSummary.rejectedCount}
         approvedLabel={t('leaveRecord.approvedLeaves')} pendingLabel={t('leaveRecord.pendingLeaves')} rejectedLabel={t('leaveRecord.rejectedLeaves')}
       />
       <div className="rounded-xl overflow-hidden border border-border/30">
@@ -407,10 +439,10 @@ const LeavesContent = ({ leaves, summary, employeeId, onRefresh }: {
             </tr>
           </thead>
           <tbody>
-            {leaves.length === 0 ? (
+            {visibleLeaves.length === 0 ? (
               <tr><td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">{language === 'ar' ? 'لا توجد إجازات مسجلة' : 'No leaves recorded'}</td></tr>
             ) : (
-              leaves.map((record, idx) => {
+              visibleLeaves.map((record, idx) => {
                 const typeLabel = leaveTypeLabels[record.leaveType];
                 return (
                   <tr key={record.id} className={cn("border-b border-border/20", idx % 2 === 0 ? "bg-card" : "bg-muted/30")}>

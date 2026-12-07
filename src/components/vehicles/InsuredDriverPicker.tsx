@@ -6,6 +6,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
 import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
+import { fetchAllPages } from '@/lib/fetchAllPages';
 import { cn } from '@/lib/utils';
 
 export const BOSTAN_INSURANCE = 'تأمينات البساتين';
@@ -21,7 +23,8 @@ interface Props {
   isAr: boolean;
   value: string;
   insuranceNumber: string;
-  onChange: (driverName: string, insuranceNumber: string) => void;
+  employeeId?: string | null;
+  onChange: (driverName: string, insuranceNumber: string, employeeId: string | null) => void;
 }
 
 const PAGE = 1000;
@@ -31,7 +34,7 @@ export const NO_DRIVER = 'بدون سائق';
 const modeOf = (v: string): 'none' | 'bostan' | 'employee' =>
   !v || v === NO_DRIVER ? 'none' : v === BOSTAN_INSURANCE ? 'bostan' : 'employee';
 
-export const InsuredDriverPicker = ({ isAr, value, insuranceNumber, onChange }: Props) => {
+export const InsuredDriverPicker = ({ isAr, value, insuranceNumber, employeeId, onChange }: Props) => {
   const [mode, setMode] = useState<'none' | 'bostan' | 'employee'>(modeOf(value));
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [open, setOpen] = useState(false);
@@ -44,18 +47,12 @@ export const InsuredDriverPicker = ({ isAr, value, insuranceNumber, onChange }: 
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-      const all: EmployeeOption[] = [];
-      for (let from = 0; ; from += PAGE) {
-        const { data, error } = await supabase
-          .from('employees')
-          .select('id, employee_code, name_ar, social_insurance_no')
-          .order('employee_code')
-          .range(from, from + PAGE - 1);
-        if (error || !data?.length) break;
-        all.push(...(data as unknown as EmployeeOption[]));
-        if (data.length < PAGE) break;
-      }
-      if (!cancelled) setEmployees(all);
+      try {
+        const all = await fetchAllPages<EmployeeOption>((from, to) => supabase
+          .from('employees').select('id, employee_code, name_ar, social_insurance_no')
+          .order('employee_code').order('id').range(from, to));
+        if (!cancelled) setEmployees(all);
+      } catch { if (!cancelled) toast.error(isAr ? 'تعذر تحميل السائقين' : 'Could not load drivers'); }
     };
     load();
     return () => { cancelled = true; };
@@ -69,9 +66,9 @@ export const InsuredDriverPicker = ({ isAr, value, insuranceNumber, onChange }: 
           value={mode}
           onValueChange={(m: 'none' | 'bostan' | 'employee') => {
             setMode(m);
-            if (m === 'bostan') onChange(BOSTAN_INSURANCE, insuranceNumber);
-            else if (m === 'none') onChange(NO_DRIVER, insuranceNumber);
-            else onChange('', insuranceNumber);
+            if (m === 'bostan') onChange(BOSTAN_INSURANCE, insuranceNumber, null);
+            else if (m === 'none') onChange(NO_DRIVER, insuranceNumber, null);
+            else onChange('', insuranceNumber, null);
           }}
         >
           <SelectTrigger className="h-9 w-40"><SelectValue /></SelectTrigger>
@@ -102,11 +99,11 @@ export const InsuredDriverPicker = ({ isAr, value, insuranceNumber, onChange }: 
                         key={e.id}
                         value={`${e.name_ar} ${e.employee_code} ${e.social_insurance_no || ''}`}
                         onSelect={() => {
-                          onChange(e.name_ar, e.social_insurance_no || insuranceNumber || '');
+                          onChange(e.name_ar, e.social_insurance_no || '', e.id);
                           setOpen(false);
                         }}
                       >
-                        <Check className={cn('me-2 h-4 w-4', value === e.name_ar ? 'opacity-100' : 'opacity-0')} />
+                        <Check className={cn('me-2 h-4 w-4', employeeId === e.id ? 'opacity-100' : 'opacity-0')} />
                         <span className="truncate">{e.employee_code} — {e.name_ar}</span>
                       </CommandItem>
                     ))}

@@ -3702,6 +3702,48 @@ export type Database = {
         }
         Relationships: []
       }
+      vehicle_documents: {
+        Row: {
+          drive_file_id: string
+          id: string
+          mime_type: string
+          name: string
+          size_bytes: number
+          type: string
+          uploaded_at: string
+          vehicle_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          drive_file_id: string
+          id?: string
+          mime_type: string
+          name: string
+          size_bytes: number
+          type: string
+          uploaded_at?: string
+          vehicle_id: string
+        }
+        Update: {
+          drive_file_id?: string
+          id?: string
+          mime_type?: string
+          name?: string
+          size_bytes?: number
+          type?: string
+          uploaded_at?: string
+          vehicle_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_documents_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       vehicle_maintenance: {
         Row: {
           cost: number | null
@@ -3769,6 +3811,7 @@ export type Database = {
           curtains_license_end: string | null
           curtains_license_start: string | null
           cylinders_count: number | null
+          driver_employee_id: string | null
           engine_capacity_liters: number | null
           engine_number: string | null
           id: string
@@ -3791,6 +3834,7 @@ export type Database = {
           transport_license_start: string | null
           updated_at: string
           vehicle_code: string
+          vehicle_insurance_number: string | null
           year: number
         }
         ComputedFields: never
@@ -3803,6 +3847,7 @@ export type Database = {
           curtains_license_end?: string | null
           curtains_license_start?: string | null
           cylinders_count?: number | null
+          driver_employee_id?: string | null
           engine_capacity_liters?: number | null
           engine_number?: string | null
           id?: string
@@ -3825,6 +3870,7 @@ export type Database = {
           transport_license_start?: string | null
           updated_at?: string
           vehicle_code: string
+          vehicle_insurance_number?: string | null
           year: number
         }
         Update: {
@@ -3836,6 +3882,7 @@ export type Database = {
           curtains_license_end?: string | null
           curtains_license_start?: string | null
           cylinders_count?: number | null
+          driver_employee_id?: string | null
           engine_capacity_liters?: number | null
           engine_number?: string | null
           id?: string
@@ -3858,9 +3905,24 @@ export type Database = {
           transport_license_start?: string | null
           updated_at?: string
           vehicle_code?: string
+          vehicle_insurance_number?: string | null
           year?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "vehicles_driver_employee_id_fkey"
+            columns: ["driver_employee_id"]
+            isOneToOne: false
+            referencedRelation: "employee_limited_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicles_driver_employee_id_fkey"
+            columns: ["driver_employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "vehicles_station_id_fkey"
             columns: ["station_id"]

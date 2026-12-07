@@ -9,6 +9,10 @@ import { Badge } from '@/components/ui/badge';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Building2, Car, ChevronDown, Search, FileText, Printer, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { PrintStudio } from '@/components/employees/docs/PrintStudio';
+import { invokeVehicleDocuments, vehicleDocumentBlob } from '@/lib/vehicleDocuments';
+import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
 
 interface Station { id: string; name_ar: string; name_en: string; code: string | null; }
@@ -16,7 +20,7 @@ interface Vehicle {
   id: string; vehicle_code: string; brand: string; model: string; year: number;
   plate_number: string; color: string | null; engine_number: string | null; chassis_number: string | null;
   cylinders_count: number | null; station_id: string | null;
-  insured_driver_name: string | null; insurance_number: string | null;
+  insured_driver_name: string | null; insurance_number: string | null; driver_employee_id: string | null;
   transport_license_start: string | null; transport_license_end: string | null;
 }
 
@@ -117,6 +121,19 @@ export const VehicleLetters = ({ allowedStationIds }: { allowedStationIds?: stri
   const { language, isRTL } = useLanguage();
   const scopeIds = allowedStationIds && allowedStationIds.length ? new Set(allowedStationIds) : null;
   const isAr = language === 'ar';
+  const { user } = useAuth();
+  const canPrintDriver = user?.role === 'admin' || user?.role === 'hr';
+  const [driverPrint, setDriverPrint] = useState<{ url: string; mime: string; title: string; name: string } | null>(null);
+  const [driverBusy, setDriverBusy] = useState<string | null>(null);
+  useEffect(() => () => { if (driverPrint) URL.revokeObjectURL(driverPrint.url); }, [driverPrint]);
+  const printDriverDocument = async (vehicle: Vehicle, type: 'national_id' | 'driving_license') => {
+    setDriverBusy(`${vehicle.id}-${type}`);
+    try {
+      const result = await invokeVehicleDocuments({ action: 'driver_document', vehicle_id: vehicle.id, type });
+      setDriverPrint({ url: URL.createObjectURL(vehicleDocumentBlob(result.data, result.mime)), mime: result.mime, title: type === 'national_id' ? 'الرقم القومي' : 'رخصة القيادة', name: vehicle.insured_driver_name || '' });
+    } catch (e) { toast.error((e as Error).message); }
+    finally { setDriverBusy(null); }
+  };
   const [stations, setStations] = useState<Station[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(true);
@@ -133,7 +150,7 @@ export const VehicleLetters = ({ allowedStationIds }: { allowedStationIds?: stri
       setLoading(true);
       const [{ data: s }, { data: v }, cargoUrl, defaultUrl] = await Promise.all([
         supabase.from('stations').select('id, name_ar, name_en, code').eq('is_active', true).order('name_ar'),
-        supabase.from('vehicles').select('id, vehicle_code, brand, model, year, plate_number, color, engine_number, chassis_number, cylinders_count, station_id, insured_driver_name, insurance_number, transport_license_start, transport_license_end').order('vehicle_code'),
+        supabase.from('vehicles').select('id, vehicle_code, brand, model, year, plate_number, color, engine_number, chassis_number, cylinders_count, station_id, insured_driver_name, insurance_number, driver_employee_id, transport_license_start, transport_license_end').order('vehicle_code'),
         toBase64DataUrl('/images/link-cargo-logo.png'),
         toBase64DataUrl('/images/company-logo.png'),
       ]);
@@ -313,7 +330,16 @@ table{width:100%;border-collapse:collapse;margin:4px 0 10px;table-layout:auto}tr
                       <span className="text-sm text-muted-foreground whitespace-pre-wrap break-words">
                         {v.brand} {v.model} — {v.plate_number}
                       </span>
-                      <div className="ms-auto flex gap-2">
+                      {v.insured_driver_name && <span className="text-xs text-muted-foreground whitespace-pre-wrap break-words">{v.insured_driver_name}</span>}
+                      <div className="ms-auto flex flex-wrap gap-2">
+                        {canPrintDriver && <>
+                          <Button size="sm" variant="outline" disabled={driverBusy !== null} onClick={() => printDriverDocument(v, 'driving_license')}>
+                            {driverBusy === `${v.id}-driving_license` ? <Loader2 className="h-4 w-4 me-1 animate-spin" /> : <Printer className="h-4 w-4 me-1" />}{isAr ? 'طباعة رخصة القيادة' : 'Print driving license'}
+                          </Button>
+                          <Button size="sm" variant="outline" disabled={driverBusy !== null} onClick={() => printDriverDocument(v, 'national_id')}>
+                            {driverBusy === `${v.id}-national_id` ? <Loader2 className="h-4 w-4 me-1 animate-spin" /> : <Printer className="h-4 w-4 me-1" />}{isAr ? 'طباعة الرقم القومي' : 'Print national ID'}
+                          </Button>
+                        </>}
                         <Button size="sm" variant="outline" onClick={() => openLetter(v, 'transport')}>
                           <FileText className="h-4 w-4 me-1" />{isAr ? 'خطاب نقل بري' : 'Transport Letter'}
                         </Button>
@@ -330,6 +356,7 @@ table{width:100%;border-collapse:collapse;margin:4px 0 10px;table-layout:auto}tr
         );
       })}
 
+      {driverPrint && <PrintStudio open onOpenChange={o => { if (!o) setDriverPrint(null); }} url={driverPrint.url} mime={driverPrint.mime} title={driverPrint.title} employeeName={driverPrint.name} />}
       <Dialog open={!!preview} onOpenChange={(o) => !o && setPreview(null)}>
         <DialogContent className="max-w-4xl w-[95vw] h-[90vh] p-0 flex flex-col" dir={isRTL ? 'rtl' : 'ltr'}>
           <DialogHeader className="px-6 pt-5 pb-3 border-b">
