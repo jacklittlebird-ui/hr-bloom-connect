@@ -580,6 +580,9 @@ export const PortalDashboard = () => {
                     <span>{ar ? 'المتبقي' : 'Remaining'}: <span className="font-semibold text-emerald-600 dark:text-emerald-400">{b.remaining}</span></span>
                     <span>{ar ? 'الإجمالي' : 'Total'}: <span className="font-semibold text-foreground">{b.total}</span></span>
                   </div>
+                  <p className="text-xs text-warning text-right whitespace-pre-wrap break-words">
+                    {ar ? 'قيد المراجعة' : 'Pending'}: <strong>{b.pending ?? 0}</strong> {b.typeEn === 'Permissions' ? (ar ? 'ساعة' : 'hours') : (ar ? 'يوم' : 'days')}
+                  </p>
                 </div>
               ))}
               {leaveBalances.length === 0 && <p className="text-sm text-muted-foreground text-center">{ar ? 'لا توجد أرصدة' : 'No balances'}</p>}

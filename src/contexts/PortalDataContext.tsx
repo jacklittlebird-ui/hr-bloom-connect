@@ -3,6 +3,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { trackQuery, debouncedFetch, invalidateCache } from '@/lib/queryOptimizer';
 import { subscribePortalRefresh } from '@/lib/portalRefresh';
+import { pendingBalanceAmounts, permissionBalanceHours as getPermissionHours } from '@/lib/employeeLeaveBalances';
+import { fetchAllPages } from '@/lib/fetchAllPages';
 
 // ===== LEAVES =====
 export interface LeaveBalance {
@@ -12,6 +14,7 @@ export interface LeaveBalance {
   baseTotal?: number;
   used: number;
   remaining: number;
+  pending?: number;
 }
 
 export interface LeaveRequest {
@@ -161,25 +164,13 @@ const getAddedLeaveDays = (overtimeType?: string | null) => (
   EID_FIRST_DAY_TYPES.has(overtimeType || '') ? 2 : 1
 );
 
-const getPermissionHours = (startTime?: string | null, endTime?: string | null, savedHours?: number | string | null) => {
-  const persisted = Number(savedHours || 0);
-  if (persisted > 0) return persisted;
-  if (!startTime || !endTime) return 0;
 
-  const [startHour, startMinute] = startTime.split(':').map(Number);
-  const [endHour, endMinute] = endTime.split(':').map(Number);
-  if ([startHour, startMinute, endHour, endMinute].some(Number.isNaN)) return 0;
-
-  let diffMinutes = (endHour * 60 + endMinute) - (startHour * 60 + startMinute);
-  if (diffMinutes < 0) diffMinutes += 24 * 60;
-  return Math.round((diffMinutes / 60) * 10) / 10;
-};
 
 const getCurrentYear = () => new Date().getFullYear();
 const getYearStart = (year: number) => `${year}-01-01`;
 const getYearEnd = (year: number) => `${year}-12-31`;
 
-const LEAVES_CACHE_VERSION = 'full_year_balance_v4_date_ordered_full_records';
+const LEAVES_CACHE_VERSION = 'full_year_balance_v5_pending';
 const LEAVES_LOADED_KEY = `leaves_${LEAVES_CACHE_VERSION}`;
 
 interface PortalDataContextType {
@@ -277,8 +268,8 @@ export const PortalDataProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const otQuery = supabase.from('overtime_requests').select('id, employee_id, date, overtime_type, reason, status').gte('date', yearStart).lte('date', yearEnd).order('date', { ascending: false }).order('created_at', { ascending: false }).limit(PORTAL_RECORDS_LIMIT);
 
       // Full-year approved aggregates for accurate balance calc (matches admin panel — must NOT be limited to 30 rows)
-      const lrAggQuery = supabase.from('leave_requests').select('employee_id, leave_type, days').eq('status', 'approved').gte('start_date', yearStart).lte('start_date', yearEnd).limit(2000);
-      const pAggQuery = supabase.from('permission_requests').select('employee_id, start_time, end_time, hours').eq('status', 'approved').neq('permission_type', 'no_deduction').gte('date', yearStart).lte('date', yearEnd).limit(2000);
+      const lrAggQuery = supabase.from('leave_requests').select('id, employee_id, leave_type, days, status').in('status', ['approved', 'pending']).gte('start_date', yearStart).lte('start_date', yearEnd).order('id');
+      const pAggQuery = supabase.from('permission_requests').select('id, employee_id, permission_type, start_time, end_time, hours, status').in('status', ['approved', 'pending']).neq('permission_type', 'no_deduction').gte('date', yearStart).lte('date', yearEnd).order('id');
       const otAggQuery = supabase.from('overtime_requests').select('employee_id, overtime_type').eq('status', 'approved').gte('date', yearStart).lte('date', yearEnd).limit(2000);
 
       if (scopedEmployeeId) {
@@ -292,7 +283,9 @@ export const PortalDataProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
 
       try {
-        const [lbRes, lrRes, pRes, otRes, lrAggRes, pAggRes, otAggRes] = await Promise.all([lbQuery, lrQuery, pQuery, otQuery, lrAggQuery, pAggQuery, otAggQuery]);
+        const [lbRes, lrRes, pRes, otRes, lrAggData, pAggData, otAggRes] = await Promise.all([lbQuery, lrQuery, pQuery, otQuery,
+          fetchAllPages((from, to) => lrAggQuery.range(from, to)),
+          fetchAllPages((from, to) => pAggQuery.range(from, to)), otAggQuery]);
         trackQuery('portal_leaves', (lbRes.data?.length || 0) + (lrRes.data?.length || 0) + (pRes.data?.length || 0) + (otRes.data?.length || 0));
 
         if (lbRes.data) {
@@ -308,7 +301,7 @@ export const PortalDataProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
           // Live used per employee per leave type (from approved leave_requests this year)
           const usedMap = new Map<string, { annual: number; sick: number; casual: number }>();
-          (lrAggRes.data || []).forEach((r: any) => {
+          lrAggData.filter(r => r.status === 'approved').forEach((r: any) => {
             const cur = usedMap.get(r.employee_id) || { annual: 0, sick: 0, casual: 0 };
             if (r.leave_type === 'annual') cur.annual += Number(r.days || 0);
             else if (r.leave_type === 'sick') cur.sick += Number(r.days || 0);
@@ -317,7 +310,7 @@ export const PortalDataProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           });
           // Live used permissions hours (from approved permission_requests this year)
           const permsUsedMap = new Map<string, number>();
-          (pAggRes.data || []).forEach((p: any) => {
+          pAggData.filter(p => p.status === 'approved').forEach((p: any) => {
             let hours = Number(p.hours || 0);
             if (!hours && p.start_time && p.end_time) {
               hours = getPermissionHours(p.start_time, p.end_time, p.hours);
@@ -331,11 +324,15 @@ export const PortalDataProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             const overtimeDaysCount = approvedOtMap.get(lb.employee_id) || 0;
             const u = usedMap.get(lb.employee_id) || { annual: 0, sick: 0, casual: 0 };
             const permsUsed = permsUsedMap.get(lb.employee_id) || 0;
+            const pending = pendingBalanceAmounts(
+              lrAggData.filter(r => r.employee_id === lb.employee_id).map(r => ({ leaveType: r.leave_type, status: r.status, days: r.days })),
+              pAggData.filter(p => p.employee_id === lb.employee_id).map(p => ({ permissionType: p.permission_type, status: p.status, hours: getPermissionHours(p.start_time, p.end_time, p.hours) })),
+            );
             mapped[lb.employee_id].push(
-              { typeAr: 'سنوية', typeEn: 'Annual', total: lb.annual_total, baseTotal: lb.annual_total, used: u.annual, remaining: lb.annual_total - u.annual + overtimeDaysCount },
-              { typeAr: 'مرضية', typeEn: 'Sick', total: lb.sick_total, used: u.sick, remaining: lb.sick_total - u.sick },
-              { typeAr: 'عارضة', typeEn: 'Casual', total: lb.casual_total, used: u.casual, remaining: lb.casual_total - u.casual },
-              { typeAr: 'الأذونات', typeEn: 'Permissions', total: lb.permissions_total, used: permsUsed, remaining: lb.permissions_total - permsUsed },
+              { typeAr: 'سنوية', typeEn: 'Annual', total: lb.annual_total, baseTotal: lb.annual_total, used: u.annual, remaining: lb.annual_total - u.annual + overtimeDaysCount, pending: pending.annual },
+              { typeAr: 'مرضية', typeEn: 'Sick', total: lb.sick_total, used: u.sick, remaining: lb.sick_total - u.sick, pending: pending.sick },
+              { typeAr: 'عارضة', typeEn: 'Casual', total: lb.casual_total, used: u.casual, remaining: lb.casual_total - u.casual, pending: pending.casual },
+              { typeAr: 'الأذونات', typeEn: 'Permissions', total: lb.permissions_total, used: permsUsed, remaining: lb.permissions_total - permsUsed, pending: pending.permissions },
             );
           });
           setLeaveBalances(mapped);

@@ -4,6 +4,25 @@ export interface BalanceAmounts {
   remaining: number;
 }
 
+/** Pending quantities are separate from approved usage and never reserve balances. */
+export function pendingBalanceAmounts(
+  leaves: readonly { leaveType: string; status: string; days: number }[],
+  permissions: readonly { permissionType: string; status: string; hours: number }[],
+) {
+  const totals = { annual: 0, sick: 0, casual: 0, permissions: 0 };
+  for (const leave of leaves) {
+    if (leave.status === 'pending' && (leave.leaveType === 'annual' || leave.leaveType === 'sick' || leave.leaveType === 'casual')) {
+      totals[leave.leaveType] += Number(leave.days || 0);
+    }
+  }
+  for (const permission of permissions) {
+    if (permission.status === 'pending' && permission.permissionType !== 'no_deduction') {
+      totals.permissions += Number(permission.hours || 0);
+    }
+  }
+  return totals;
+}
+
 /** Display-only balances: annual overtime never changes other leave entitlements. */
 export function employeeLeaveBalances(
   opening: { annual: number; sick: number; casual: number; permissions: number },
@@ -22,3 +41,17 @@ export function employeeLeaveBalances(
     permissions: amounts(opening.permissions, used.permissions),
   };
 }
+
+export const permissionBalanceHours = (startTime?: string | null, endTime?: string | null, savedHours?: number | string | null) => {
+  const persisted = Number(savedHours || 0);
+  if (persisted > 0) return persisted;
+  if (!startTime || !endTime) return 0;
+
+  const [startHour, startMinute] = startTime.split(':').map(Number);
+  const [endHour, endMinute] = endTime.split(':').map(Number);
+  if ([startHour, startMinute, endHour, endMinute].some(Number.isNaN)) return 0;
+
+  let diffMinutes = (endHour * 60 + endMinute) - (startHour * 60 + startMinute);
+  if (diffMinutes < 0) diffMinutes += 24 * 60;
+  return Math.round((diffMinutes / 60) * 10) / 10;
+};

@@ -6,6 +6,7 @@ import { PortalDataProvider, usePortalData } from '@/contexts/PortalDataContext'
 const state = vi.hoisted(() => ({
   rows: [] as Record<string, unknown>[],
   inserts: [] as Record<string, unknown>[],
+  permissions: [] as Record<string, unknown>[],
 }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { role: 'employee', employeeUuid: 'employee-uuid' } }),
@@ -32,6 +33,7 @@ vi.mock('@/integrations/supabase/client', () => ({
           return query;
         },
         neq: () => query, gte: () => query, lte: () => query,
+        in: () => query, range: () => query,
         order: () => query, limit: () => query,
         single: async () => {
           if (!payload) throw new Error('Missing insert');
@@ -45,7 +47,7 @@ vi.mock('@/integrations/supabase/client', () => ({
             ? [{ employee_id: 'employee-uuid', annual_total: 21, sick_total: 10, casual_total: 6 }]
             : table === 'leave_requests'
               ? state.rows.filter(row => !approvedOnly || row.status === 'approved')
-              : [];
+              : table === 'permission_requests' ? state.permissions : [];
           return Promise.resolve({ data, error: null }).then(resolve);
         },
       };
@@ -57,7 +59,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 const wrapper = ({ children }: { children: React.ReactNode }) => <PortalDataProvider>{children}</PortalDataProvider>;
 
 describe('Marriage leave persistence and balances', () => {
-  beforeEach(() => { cleanup(); state.rows = []; state.inserts = []; });
+  beforeEach(() => { cleanup(); state.rows = []; state.inserts = []; state.permissions = []; });
 
   it('stores marriage rather than annual and reads back the saved marriage request', async () => {
     const { result } = renderHook(() => usePortalData(), { wrapper });
@@ -90,5 +92,32 @@ describe('Marriage leave persistence and balances', () => {
       from: '2026-10-17', to: '2026-10-24', days: 7,
     })).rejects.toThrow('Unknown leave type');
     expect(state.inserts).toHaveLength(0);
+  });
+
+  it('shows all pending annual days separately without reducing approved remaining balance', async () => {
+    state.rows = [
+      ...Array.from({ length: 35 }, (_, i) => ({ id: `pending-${i}`, employee_id: 'employee-uuid', leave_type: 'annual', days: 2, status: 'pending' })),
+      { employee_id: 'employee-uuid', leave_type: 'annual', days: 3, status: 'approved' },
+      { employee_id: 'employee-uuid', leave_type: 'sick', days: 4, status: 'pending' },
+      { employee_id: 'employee-uuid', leave_type: 'casual', days: 2, status: 'pending' },
+      { employee_id: 'employee-uuid', leave_type: 'annual', days: 9, status: 'rejected' },
+    ];
+    const { result } = renderHook(() => usePortalData(), { wrapper });
+    await act(async () => { await result.current.ensureLeaves(true); });
+    const balances = result.current.getLeaveBalances('employee-uuid');
+    expect(balances.find(b => b.typeEn === 'Annual')).toMatchObject({ pending: 70, used: 3, remaining: 18 });
+    expect(balances.find(b => b.typeEn === 'Sick')).toMatchObject({ pending: 4, used: 0, remaining: 10 });
+    expect(balances.find(b => b.typeEn === 'Casual')).toMatchObject({ pending: 2, used: 0, remaining: 6 });
+  });
+  it('shows pending permission hours with time fallback without counting them as used', async () => {
+    state.permissions = [
+      { employee_id: 'employee-uuid', permission_type: 'personal', status: 'pending', hours: 2 },
+      { employee_id: 'employee-uuid', permission_type: 'personal', status: 'pending', hours: 0, start_time: '10:00', end_time: '11:00' },
+      { employee_id: 'employee-uuid', permission_type: 'no_deduction', status: 'pending', hours: 2 },
+      { employee_id: 'employee-uuid', permission_type: 'personal', status: 'approved', hours: 1 },
+    ];
+    const { result } = renderHook(() => usePortalData(), { wrapper });
+    await act(async () => { await result.current.ensureLeaves(true); });
+    expect(result.current.getLeaveBalances('employee-uuid').find(b => b.typeEn === 'Permissions')).toMatchObject({ pending: 3, used: 1 });
   });
 });

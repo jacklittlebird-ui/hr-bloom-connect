@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
-import { employeeLeaveBalances } from '@/lib/employeeLeaveBalances';
+import { employeeLeaveBalances, pendingBalanceAmounts, permissionBalanceHours } from '@/lib/employeeLeaveBalances';
+import { fetchAllPages } from '@/lib/fetchAllPages';
 import { recordStatusTotals, overtimeAddedDays as getAddedDays, type RecordStatusTotals } from '@/lib/recordStatusTotals';
 import { Card, CardContent } from '@/components/ui/card';
 import { calculateLeaveDays, isValidMarriageLeave, MARRIAGE_LEAVE_NOTICE_AR, MARRIAGE_LEAVE_NOTICE_EN } from '@/lib/leaveDays';
@@ -143,22 +144,23 @@ export const LeaveRecordTab = ({ employee }: LeaveRecordTabProps) => {
     const employeeUuid = employee.id;
     const currentYear = new Date().getFullYear();
 
-    const [leavesRes, permsRes, overtimeRes, balanceRes] = await Promise.all([
-      supabase.from('leave_requests').select('*').eq('employee_id', employeeUuid).order('created_at', { ascending: false }),
-      supabase.from('permission_requests').select('*').eq('employee_id', employeeUuid).order('created_at', { ascending: false }),
+    try {
+    const [leaveRows, permissionRows, overtimeRes, balanceRes] = await Promise.all([
+      fetchAllPages((from, to) => supabase.from('leave_requests').select('*').eq('employee_id', employeeUuid).order('created_at', { ascending: false }).order('id').range(from, to)),
+      fetchAllPages((from, to) => supabase.from('permission_requests').select('*').eq('employee_id', employeeUuid).order('created_at', { ascending: false }).order('id').range(from, to)),
       supabase.from('overtime_requests').select('*').eq('employee_id', employeeUuid).order('created_at', { ascending: false }),
       supabase.from('leave_balances').select('*').eq('employee_id', employeeUuid).eq('year', currentYear).maybeSingle(),
     ]);
 
-    if (leavesRes.data) {
-      setEmployeeLeaves(leavesRes.data.map(r => ({
+    if (leaveRows) {
+      setEmployeeLeaves(leaveRows.map(r => ({
         id: r.id, leaveType: r.leave_type, startDate: r.start_date, endDate: r.end_date,
         days: r.days, reason: r.reason || '', status: r.status as RecordStatus,
       })));
     }
 
-    if (permsRes.data) {
-      setEmployeePermissions(permsRes.data.map(r => ({
+    if (permissionRows) {
+      setEmployeePermissions(permissionRows.map(r => ({
         id: r.id, permissionType: r.permission_type, date: r.date,
         fromTime: r.start_time, toTime: r.end_time, durationHours: r.hours || 0,
         reason: r.reason || '', status: r.status as RecordStatus,
@@ -184,7 +186,12 @@ export const LeaveRecordTab = ({ employee }: LeaveRecordTabProps) => {
       });
     }
 
-    setLoading(false);
+    } catch (error) {
+      console.error('Error loading employee leave records:', error);
+      toast.error('تعذر تحميل سجل الإجازات والأذونات كاملاً');
+    } finally {
+      setLoading(false);
+    }
   }, [employee.id]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
@@ -233,6 +240,12 @@ export const LeaveRecordTab = ({ employee }: LeaveRecordTabProps) => {
     { annual: annualUsedLive, sick: sickUsedLive, casual: casualUsedLive, permissions: permissionsUsedLive },
     overtimeAddedLive,
   );
+
+  const pendingBalances = useMemo(() => pendingBalanceAmounts(
+    employeeLeaves.filter(r => new Date(r.startDate).getFullYear() === currentYear),
+    employeePermissions.filter(r => new Date(r.date).getFullYear() === currentYear)
+      .map(r => ({ ...r, hours: permissionBalanceHours(r.fromTime, r.toTime, r.durationHours) })),
+  ), [employeeLeaves, employeePermissions, currentYear]);
 
   const permissionSummary = useMemo(() =>
     recordStatusTotals(employeePermissions, r => r.durationHours), [employeePermissions]);
@@ -285,6 +298,9 @@ export const LeaveRecordTab = ({ employee }: LeaveRecordTabProps) => {
                   </div>
                 ))}
               </dl>
+              <p className="text-sm text-warning whitespace-pre-wrap break-words">
+                {language === 'ar' ? 'قيد المراجعة' : 'Pending'}: <strong className="tabular-nums">{pendingBalances[key]}</strong>
+              </p>
               {key === 'annual' && <p className="text-xs text-muted-foreground">{language === 'ar' ? `أيام العمل الإضافي: ${overtimeAddedLive}` : `Overtime days: ${overtimeAddedLive}`}</p>}
             </CardContent>
           </Card>

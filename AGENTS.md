@@ -26,3 +26,4 @@
 - The vehicle tax-letter requirement is a per-vehicle flag written only through `vehicle-docs` (same manager roles as uploads); toggling it never deletes an uploaded letter, so the flag and the file stay independent.
 
 - Employee history status summaries use `recordStatusTotals` for independent day/hour quantities; overtime uses `overtimeAddedDays` so first-Eid-day weighting stays consistent with annual balances.
+- Entitlement-card pending quantities use `pendingBalanceAmounts` in history and portal; full-year portal aggregates include approved/pending rows with stable pagination, while only approved rows affect usage and remaining balances.
