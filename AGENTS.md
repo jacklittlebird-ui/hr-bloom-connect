@@ -24,3 +24,5 @@
 - Vehicle insurance uses vehicle_insurance_number independently of the insured driver's insurance_number; driver_employee_id is the authoritative link for personal-document printing, with unambiguous legacy matches only.
 - Vehicle scans use vehicle-docs and private Drive folders with 400 KB compression, metadata scoped through existing vehicle RLS and server-only writes; driver ID/license retrieval retains admin/HR-only employee document access.
 - The vehicle tax-letter requirement is a per-vehicle flag written only through `vehicle-docs` (same manager roles as uploads); toggling it never deletes an uploaded letter, so the flag and the file stay independent.
+
+- Employee history status summaries use `recordStatusTotals` for independent day/hour quantities; overtime uses `overtimeAddedDays` so first-Eid-day weighting stays consistent with annual balances.

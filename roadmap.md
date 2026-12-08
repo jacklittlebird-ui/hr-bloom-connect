@@ -41,3 +41,5 @@
 
 - [x] Vehicle documents: tax letter (خطاب ضرائب) with required / not required toggle, default not required; signed-in toggle, upload, reload and delete verified on ALY001 then restored, 5 tests passed, build OK.
 - [x] Connect Google Drive in the new workspace and redeploy document functions; real upload/delete verified on 07/12/2026.
+
+- [x] Update employee history status cards to separate leave-day, permission-hour and overtime-day totals; 10 tests passed, signed-in emp0082 cards verified (17 approved leave days, 4 permission hours, 7 overtime days) including rejected totals and reload. Build OK; saved balances unchanged.

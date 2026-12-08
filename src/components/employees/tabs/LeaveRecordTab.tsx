@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { employeeLeaveBalances } from '@/lib/employeeLeaveBalances';
+import { recordStatusTotals, overtimeAddedDays as getAddedDays, type RecordStatusTotals } from '@/lib/recordStatusTotals';
 import { Card, CardContent } from '@/components/ui/card';
 import { calculateLeaveDays, isValidMarriageLeave, MARRIAGE_LEAVE_NOTICE_AR, MARRIAGE_LEAVE_NOTICE_EN } from '@/lib/leaveDays';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -71,24 +72,27 @@ const StatusBadge = ({ status }: { status: RecordStatus }) => {
 
 const StatusSummaryCards = ({ 
   approved, pending, rejected, 
-  approvedLabel, pendingLabel, rejectedLabel 
+  approvedLabel, pendingLabel, rejectedLabel, unit
 }: { 
   approved: number; pending: number; rejected: number;
-  approvedLabel: string; pendingLabel: string; rejectedLabel: string;
+  approvedLabel: string; pendingLabel: string; rejectedLabel: string; unit: string;
 }) => {
   return (
     <div className="grid grid-cols-3 gap-4">
       <div className="rounded-xl border-2 border-yellow-200 bg-yellow-50 p-4 text-center">
         <p className="text-sm font-medium text-yellow-700 mb-1">{pendingLabel}</p>
         <p className="text-3xl font-bold text-yellow-600">{pending}</p>
+        <p className="text-xs text-yellow-700">{unit}</p>
       </div>
       <div className="rounded-xl border-2 border-green-200 bg-green-50 p-4 text-center">
         <p className="text-sm font-medium text-green-700 mb-1">{approvedLabel}</p>
         <p className="text-3xl font-bold text-green-600">{approved}</p>
+        <p className="text-xs text-green-700">{unit}</p>
       </div>
       <div className="rounded-xl border-2 border-red-200 bg-red-50 p-4 text-center">
         <p className="text-sm font-medium text-red-700 mb-1">{rejectedLabel}</p>
         <p className="text-3xl font-bold text-red-600">{rejected}</p>
+        <p className="text-xs text-red-700">{unit}</p>
       </div>
     </div>
   );
@@ -109,12 +113,6 @@ const permissionTypeLabels: Record<string, { en: string; ar: string }> = {
   medical: { en: 'Medical', ar: 'طبي' },
   no_deduction: { en: 'No-Deduction Permission', ar: 'إذن بدون خصم' },
 };
-
-const EID_FIRST_DAY_TYPES = new Set(['eid_first_day', 'eid_first_day_adha_fitr']);
-
-const getAddedDays = (overtimeType?: string | null) => (
-  EID_FIRST_DAY_TYPES.has(overtimeType || '') ? 2 : 1
-);
 
 // NOTE: leave_balances is now opening-balance only (manual yearly input).
 // Used / added days are computed live from leave_requests, permission_requests,
@@ -236,42 +234,17 @@ export const LeaveRecordTab = ({ employee }: LeaveRecordTabProps) => {
     overtimeAddedLive,
   );
 
-  const leaveSummary = useMemo(() => {
-    return {
-      approvedCount: employeeLeaves.filter(r => r.status === 'approved').length,
-      pendingCount: employeeLeaves.filter(r => r.status === 'pending').length,
-      rejectedCount: employeeLeaves.filter(r => r.status === 'rejected').length,
-    };
-  }, [employeeLeaves]);
+  const permissionSummary = useMemo(() =>
+    recordStatusTotals(employeePermissions, r => r.durationHours), [employeePermissions]);
 
-  const permissionSummary = useMemo(() => {
-    const permTotal = dbBalance?.permissionsTotal ?? 12;
-    return {
-      total: permTotal,
-      used: permissionsUsedLive,
-      remaining: permTotal - permissionsUsedLive,
-      approvedCount: employeePermissions.filter(r => r.status === 'approved').length,
-      pendingCount: employeePermissions.filter(r => r.status === 'pending').length,
-      rejectedCount: employeePermissions.filter(r => r.status === 'rejected').length,
-    };
-  }, [employeePermissions, dbBalance, permissionsUsedLive]);
-
-  const overtimeSummary = useMemo(() => {
-    const currentYearOvertime = employeeOvertime.filter(r => new Date(r.date).getFullYear() === currentYear);
-    const approved = currentYearOvertime.filter(r => r.status === 'approved');
-    const approvedDays = approved.reduce((sum, r) => sum + getAddedDays(r.overtimeType), 0);
-    return {
-      totalDays: approvedDays,
-      approvedCount: approvedDays,
-      pendingCount: currentYearOvertime.filter(r => r.status === 'pending').reduce((sum, r) => sum + getAddedDays(r.overtimeType), 0),
-      rejectedCount: currentYearOvertime.filter(r => r.status === 'rejected').reduce((sum, r) => sum + getAddedDays(r.overtimeType), 0),
-    };
-  }, [employeeOvertime, currentYear]);
+  const overtimeSummary = useMemo(() =>
+    recordStatusTotals(employeeOvertime.filter(r => new Date(r.date).getFullYear() === currentYear),
+      r => getAddedDays(r.overtimeType)), [employeeOvertime, currentYear]);
 
   const subTabs = [
     { id: 'leaves' as SubTab, icon: CalendarDays, label: t('leaveRecord.leaves'), count: employeeLeaves.length },
     { id: 'permissions' as SubTab, icon: Clock, label: t('leaveRecord.permissions'), count: employeePermissions.length },
-    { id: 'extraDays' as SubTab, icon: PlusCircle, label: t('leaveRecord.extraDays'), count: overtimeSummary.totalDays },
+    { id: 'extraDays' as SubTab, icon: PlusCircle, label: t('leaveRecord.extraDays'), count: overtimeSummary.approved },
   ];
 
   if (loading) {
@@ -341,7 +314,7 @@ export const LeaveRecordTab = ({ employee }: LeaveRecordTabProps) => {
       </div>
 
       {activeSubTab === 'leaves' && (
-        <LeavesContent leaves={employeeLeaves} summary={leaveSummary} employeeId={employee.id} onRefresh={fetchData} />
+        <LeavesContent leaves={employeeLeaves} employeeId={employee.id} onRefresh={fetchData} />
       )}
       {activeSubTab === 'permissions' && (
         <PermissionsContent permissions={employeePermissions} summary={permissionSummary} employeeId={employee.id} onRefresh={fetchData} />
@@ -354,9 +327,8 @@ export const LeaveRecordTab = ({ employee }: LeaveRecordTabProps) => {
 };
 
 // ========== Leaves Sub-Tab ==========
-const LeavesContent = ({ leaves, summary, employeeId, onRefresh }: { 
+const LeavesContent = ({ leaves, employeeId, onRefresh }: {
   leaves: LeaveRecord[];
-  summary: { approvedCount: number; pendingCount: number; rejectedCount: number };
   employeeId: string;
   onRefresh: () => void;
 }) => {
@@ -366,11 +338,7 @@ const LeavesContent = ({ leaves, summary, employeeId, onRefresh }: {
   const [leaveTypeFilter, setLeaveTypeFilter] = useState('all');
   const [filterOpen, setFilterOpen] = useState(false);
   const visibleLeaves = useMemo(() => leaves.filter(r => leaveTypeFilter === 'all' || r.leaveType === leaveTypeFilter), [leaves, leaveTypeFilter]);
-  const filteredSummary = useMemo(() => ({
-    approvedCount: visibleLeaves.filter(r => r.status === 'approved').length,
-    pendingCount: visibleLeaves.filter(r => r.status === 'pending').length,
-    rejectedCount: visibleLeaves.filter(r => r.status === 'rejected').length,
-  }), [visibleLeaves]);
+  const filteredSummary = useMemo(() => recordStatusTotals(visibleLeaves, r => r.days), [visibleLeaves]);
 
   const handleSave = async () => {
     if (!editData) return;
@@ -422,7 +390,8 @@ const LeavesContent = ({ leaves, summary, employeeId, onRefresh }: {
         </PopoverContent>
       </Popover>
       <StatusSummaryCards
-        approved={filteredSummary.approvedCount} pending={filteredSummary.pendingCount} rejected={filteredSummary.rejectedCount}
+        approved={filteredSummary.approved} pending={filteredSummary.pending} rejected={filteredSummary.rejected}
+        unit={language === 'ar' ? 'يوم' : 'days'}
         approvedLabel={t('leaveRecord.approvedLeaves')} pendingLabel={t('leaveRecord.pendingLeaves')} rejectedLabel={t('leaveRecord.rejectedLeaves')}
       />
       <div className="rounded-xl overflow-hidden border border-border/30">
@@ -528,7 +497,7 @@ const LeavesContent = ({ leaves, summary, employeeId, onRefresh }: {
 // ========== Permissions Sub-Tab ==========
 const PermissionsContent = ({ permissions, summary, employeeId, onRefresh }: { 
   permissions: PermissionRecord[];
-  summary: { approvedCount: number; pendingCount: number; rejectedCount: number };
+  summary: RecordStatusTotals;
   employeeId: string;
   onRefresh: () => void;
 }) => {
@@ -562,20 +531,11 @@ const PermissionsContent = ({ permissions, summary, employeeId, onRefresh }: {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-xl bg-yellow-50 border border-yellow-200 p-3 flex items-center justify-end gap-3" dir="rtl">
-          <span className="text-yellow-700 font-semibold text-sm">{t('leaveRecord.pendingLabel')}</span>
-          <span className="text-2xl font-bold text-yellow-600">{summary.pendingCount}</span>
-        </div>
-        <div className="rounded-xl bg-green-50 border border-green-200 p-3 flex items-center justify-end gap-3" dir="rtl">
-          <span className="text-green-700 font-semibold text-sm">{t('leaveRecord.approvedLabel')}</span>
-          <span className="text-2xl font-bold text-green-600">{summary.approvedCount}</span>
-        </div>
-        <div className="rounded-xl bg-red-50 border border-red-200 p-3 flex items-center justify-end gap-3" dir="rtl">
-          <span className="text-red-700 font-semibold text-sm">{t('leaveRecord.rejectedLabel')}</span>
-          <span className="text-2xl font-bold text-red-600">{summary.rejectedCount}</span>
-        </div>
-      </div>
+      <StatusSummaryCards
+        approved={summary.approved} pending={summary.pending} rejected={summary.rejected}
+        unit={language === 'ar' ? 'ساعة' : 'hours'}
+        approvedLabel={t('leaveRecord.approvedLabel')} pendingLabel={t('leaveRecord.pendingLabel')} rejectedLabel={t('leaveRecord.rejectedLabel')}
+      />
 
       <div className="rounded-xl overflow-hidden border border-border/30">
         <table className="w-full">
@@ -682,7 +642,7 @@ const PermissionsContent = ({ permissions, summary, employeeId, onRefresh }: {
 // ========== Overtime/Additions Sub-Tab ==========
 const OvertimeContent = ({ overtime, summary, employeeId, onRefresh }: { 
   overtime: OvertimeRecord[];
-  summary: { totalDays: number; approvedCount: number; pendingCount: number; rejectedCount: number };
+  summary: RecordStatusTotals;
   employeeId: string;
   onRefresh: () => void;
 }) => {
@@ -718,20 +678,11 @@ const OvertimeContent = ({ overtime, summary, employeeId, onRefresh }: {
         {t('leaveRecord.extraDaysCurrentYear')}
       </div>
 
-      <div className="grid grid-cols-3 gap-4">
-        <div className="rounded-xl border-2 border-green-200 bg-green-50 p-4 text-center">
-          <p className="text-sm font-medium text-green-700 mb-1">{t('leaveRecord.approvedDays')}</p>
-          <p className="text-3xl font-bold text-green-600">{summary.approvedCount}</p>
-        </div>
-        <div className="rounded-xl border-2 border-yellow-200 bg-yellow-50 p-4 text-center">
-          <p className="text-sm font-medium text-yellow-700 mb-1">{t('leaveRecord.pendingDays')}</p>
-          <p className="text-3xl font-bold text-yellow-600">{summary.pendingCount}</p>
-        </div>
-        <div className="rounded-xl border-2 border-blue-200 bg-blue-50 p-4 text-center">
-          <p className="text-sm font-medium text-blue-700 mb-1">{t('leaveRecord.totalAddedDays')}</p>
-          <p className="text-3xl font-bold text-blue-600">{summary.totalDays}</p>
-        </div>
-      </div>
+      <StatusSummaryCards
+        approved={summary.approved} pending={summary.pending} rejected={summary.rejected}
+        unit={language === 'ar' ? 'يوم' : 'days'}
+        approvedLabel={t('leaveRecord.approvedLabel')} pendingLabel={t('leaveRecord.pendingLabel')} rejectedLabel={t('leaveRecord.rejectedLabel')}
+      />
 
       <div className="rounded-xl overflow-hidden border border-border/30">
         <table className="w-full">
