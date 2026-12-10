@@ -47,7 +47,8 @@ describe('annual bonus statement', () => {
   it('has no source for Eid grants and lists only employees who received a bonus', () => {
     const src = base();
     src.payroll.push({ employee_id: 'b', month: '11', bonus_amount: 0, net_salary: 8000 });
-    expect(Object.keys(src)).not.toContain('eid');
+    Object.assign(src, { eid: [{ employee_id: 'b', amount: 2000 }, { employee_id: 'a', amount: 2000 }] });
+    expect(buildAnnualBonusStatement(src).rows[0].total).toBe(17000);
     expect(buildAnnualBonusStatement(src).rows.map(r => r.employeeId)).toEqual(['a']);
   });
 

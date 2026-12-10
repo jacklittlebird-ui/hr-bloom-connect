@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import * as XLSX from 'xlsx';
-import { Download, Search } from 'lucide-react';
+import { Download, Search, Check, ChevronsUpDown } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from '@/components/ui/command';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PaginationControls } from '@/components/ui/pagination-controls';
 import { usePagination } from '@/hooks/usePagination';
@@ -24,10 +26,22 @@ export const AnnualBonusStatement = () => {
   const ar = language === 'ar';
   const thisYear = new Date().getFullYear();
   const years = Array.from({ length: 5 }, (_, i) => String(thisYear - i));
-  const [year, setYear] = useState(String(thisYear));
-  const [search, setSearch] = useState('');
-  const [station, setStation] = useState('all');
-  const [department, setDepartment] = useState('all');
+  const [params, setParams] = useSearchParams();
+  const year = params.get('bonusYear') || String(thisYear);
+  const search = params.get('bonusSearch') || '';
+  const station = params.get('bonusStation') || 'all';
+  const department = params.get('bonusDepartment') || 'all';
+  const setFilter = (key: string, value: string) => setParams(prev => {
+    const next = new URLSearchParams(prev);
+    next.set(key, value);
+    next.delete('bonusPage');
+    return next;
+  }, { replace: true });
+  const setYear = (v: string) => setFilter('bonusYear', v);
+  const setSearch = (v: string) => setFilter('bonusSearch', v);
+  const setStation = (v: string) => setFilter('bonusStation', v);
+  const setDepartment = (v: string) => setFilter('bonusDepartment', v);
+
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['annual-bonus-statement', year],
@@ -85,14 +99,14 @@ export const AnnualBonusStatement = () => {
   const exportExcel = () => {
     const header = [L.code, L.name, L.station, L.department, L.job,
       ...periodicNumbers.map(periodicLabel), ...performanceQuarters.map(performanceLabel),
-      L.nonRecurring, L.payroll, L.total, L.lastNet, L.roster, L.reference, L.percent];
+      L.nonRecurring, L.payroll, L.total, L.reference, L.percent];
     const body = rows.map(({ r, i }) => [i.code, i.name, i.station, i.department, i.job,
       ...periodicNumbers.map(n => r.periodic[n] ?? 0), ...performanceQuarters.map(q => r.performance[q] ?? 0),
-      r.nonRecurring, r.payrollBonus, r.total, r.lastNet ?? '', r.rosterAllowance || '', r.referenceSalary ?? '',
+      r.nonRecurring, r.payrollBonus, r.total, r.referenceSalary ?? '',
       r.percent === null ? '' : Number(r.percent.toFixed(2))]);
     const footer = [L.grand, '', '', '', '',
       ...periodicNumbers.map(n => totals.periodic[n] ?? 0), ...performanceQuarters.map(q => totals.performance[q] ?? 0),
-      totals.nonRecurring, totals.payrollBonus, totals.total, '', '', totals.referenceSalary,
+      totals.nonRecurring, totals.payrollBonus, totals.total, totals.referenceSalary,
       totals.percent === null ? '' : Number(totals.percent.toFixed(2))];
     const ws = XLSX.utils.aoa_to_sheet([header, ...body, footer]);
     ws['!cols'] = header.map((_, i) => ({ wch: i === 1 ? 32 : 18 }));
@@ -102,13 +116,8 @@ export const AnnualBonusStatement = () => {
   };
 
   const filterSelect = (value: string, onChange: (v: string) => void, all: string, items: { id: string; name_ar: string | null; name_en: string | null }[], label: string) => (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger className="w-full sm:w-48" aria-label={label}><SelectValue /></SelectTrigger>
-      <SelectContent className="max-h-72">
-        <SelectItem value="all">{all}</SelectItem>
-        {items.map(s => <SelectItem key={s.id} value={s.id}>{name(s)}</SelectItem>)}
-      </SelectContent>
-    </Select>
+    <StatementPicker value={value} onChange={onChange} label={label} searchLabel={ar ? 'بحث...' : 'Search...'}
+      options={[{ value: 'all', label: all }, ...items.map(s => ({ value: s.id, label: name(s) }))]} />
   );
 
   return (
@@ -123,10 +132,8 @@ export const AnnualBonusStatement = () => {
           </p>
         </CardHeader>
         <CardContent className="flex flex-col sm:flex-row flex-wrap gap-2">
-          <Select value={year} onValueChange={setYear}>
-            <SelectTrigger className="w-full sm:w-28" aria-label={ar ? 'السنة' : 'Year'}><SelectValue /></SelectTrigger>
-            <SelectContent>{years.map(y => <SelectItem key={y} value={y}>{y}</SelectItem>)}</SelectContent>
-          </Select>
+          <StatementPicker value={year} onChange={setYear} label={ar ? 'السنة' : 'Year'}
+            searchLabel={ar ? 'بحث...' : 'Search...'} options={years.map(y => ({ value: y, label: y }))} />
           {filterSelect(station, setStation, ar ? 'كل المحطات' : 'All stations', data?.stations ?? [], L.station)}
           {filterSelect(department, setDepartment, ar ? 'كل الأقسام' : 'All departments', data?.departments ?? [], L.department)}
           <div className="relative flex-1 min-w-[12rem]">
@@ -252,3 +259,29 @@ export const AnnualBonusStatement = () => {
     </div>
   );
 };
+
+function StatementPicker({ value, onChange, label, searchLabel, options }: {
+  value: string; onChange: (v: string) => void; label: string; searchLabel: string;
+  options: { value: string; label: string }[];
+}) {
+  const [open, setOpen] = useState(false);
+  return <Popover open={open} onOpenChange={setOpen}>
+    <PopoverTrigger asChild>
+      <Button variant="outline" role="combobox" aria-label={label} aria-expanded={open}
+        className="w-full sm:w-48 justify-between font-normal">
+        <span className="whitespace-pre-wrap break-words">{options.find(o => o.value === value)?.label ?? value}</span>
+        <ChevronsUpDown className="ms-2 w-4 h-4 shrink-0 opacity-50" />
+      </Button>
+    </PopoverTrigger>
+    <PopoverContent className="w-80 p-0" align="start">
+      <Command><CommandInput placeholder={searchLabel} /><CommandList>
+        <CommandEmpty>—</CommandEmpty><CommandGroup>
+          {options.map(o => <CommandItem key={o.value} value={o.label} onSelect={() => { onChange(o.value); setOpen(false); }}>
+            <Check className={`me-2 w-4 h-4 shrink-0 ${o.value === value ? 'opacity-100' : 'opacity-0'}`} />
+            <span className="whitespace-pre-wrap break-words">{o.label}</span>
+          </CommandItem>)}
+        </CommandGroup>
+      </CommandList></Command>
+    </PopoverContent>
+  </Popover>;
+}

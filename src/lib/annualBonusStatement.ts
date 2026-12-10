@@ -164,23 +164,16 @@ export async function fetchAnnualBonusStatement(year: string): Promise<AnnualBon
     fetchAllPages<any>((f, t) => supabase.from('payroll_entries')
       .select('id, employee_id, month, bonus_amount, net_salary, station_id, department_id').eq('year', year).order('id').range(f, t)),
     fetchAllPages<any>((f, t) => supabase.from('salary_records')
-      .select('id, employee_id, year, roster_allowance').gt('roster_allowance', 0).order('id').range(f, t)),
+      .select('id, employee_id, year, roster_allowance').eq('year', year).order('id').range(f, t)),
     fetchAllPages<any>((f, t) => supabase.from('employees')
       .select('id, employee_code, name_ar, name_en, station_id, department_id, job_title_ar, job_title_en').order('id').range(f, t)),
     fetchAllPages<any>((f, t) => supabase.from('stations').select('id, name_ar, name_en').order('id').range(f, t)),
     fetchAllPages<any>((f, t) => supabase.from('departments').select('id, name_ar, name_en').order('id').range(f, t)),
   ]);
 
-  // Roster allowance of the selected year; otherwise the employee's most recent salary record.
+  // Use only the selected year's saved roster allowance; never borrow from another year.
   const rosterAllowance: Record<string, number> = {};
-  const rosterYear: Record<string, string> = {};
-  for (const s of salaries) {
-    if (!s.employee_id) continue;
-    const prev = rosterYear[s.employee_id];
-    const y = String(s.year);
-    if (prev === year) continue;
-    if (y === year || !prev || y > prev) { rosterAllowance[s.employee_id] = num(s.roster_allowance); rosterYear[s.employee_id] = y; }
-  }
+  salaries.forEach(s => { if (s.employee_id) rosterAllowance[s.employee_id] = num(s.roster_allowance); });
 
   const employeeMap: Record<string, StatementEmployee> = {};
   employees.forEach(e => { employeeMap[e.id] = e; });
