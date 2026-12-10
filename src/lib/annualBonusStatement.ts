@@ -1,9 +1,9 @@
 import { supabase } from '@/integrations/supabase/client';
 import { fetchAllPages } from '@/lib/fetchAllPages';
-import { calcNet } from '@/lib/salaryCalculations';
+import { calcFullGross } from '@/lib/salaryCalculations';
 import { performanceQuarter } from '@/lib/bonusQuarterReport';
 
-/** Annual bonus statement: every non-Eid bonus an employee received in a year, against the net salary in their annual salary-and-allowances record. */
+/** Annual bonus statement: every non-Eid bonus an employee received in a year, against the gross salary in their annual salary-and-allowances record. */
 
 export interface StatementSources {
   periodic: { employee_id: string | null; bonus_number: number | null; amount: number | null }[];
@@ -14,7 +14,7 @@ export interface StatementSources {
     station_id?: string | null; department_id?: string | null;
   }[];
   /** Profile salary for the selected year; roster is included only for Sharm staff. */
-  profileSalaries: Record<string, { net: number; rosterAllowance: number; isSharm: boolean }>;
+  profileSalaries: Record<string, { gross: number; rosterAllowance: number; isSharm: boolean }>;
 }
 
 export interface StatementRow {
@@ -25,9 +25,9 @@ export interface StatementRow {
   payrollBonus: number;
   total: number;
   /** Net salary from the selected year’s employee salary-and-allowances record. */
-  profileNet: number | null;
+  profileGross: number | null;
   rosterAllowance: number;
-  /** profileNet + eligible roster; null when no profile salary record exists. */
+  /** profileGross + eligible roster; null when no profile salary record exists. */
   referenceSalary: number | null;
   percent: number | null;
   /** Placement snapshot of the latest saved payroll row. */
@@ -61,7 +61,7 @@ export function buildAnnualBonusStatement(src: StatementSources): AnnualBonusSta
     if (!r) {
       r = {
         employeeId: id, periodic: {}, performance: {}, nonRecurring: 0, payrollBonus: 0, total: 0,
-        profileNet: null, rosterAllowance: 0, referenceSalary: null, percent: null,
+        profileGross: null, rosterAllowance: 0, referenceSalary: null, percent: null,
         stationId: null, departmentId: null,
       };
       rows.set(id, r);
@@ -112,9 +112,9 @@ export function buildAnnualBonusStatement(src: StatementSources): AnnualBonusSta
     }
     const salary = src.profileSalaries[r.employeeId];
     if (salary) {
-      r.profileNet = num(salary.net);
+      r.profileGross = num(salary.gross);
       r.rosterAllowance = salary.isSharm ? Math.max(0, num(salary.rosterAllowance)) : 0;
-      r.referenceSalary = r.profileNet + r.rosterAllowance;
+      r.referenceSalary = r.profileGross + r.rosterAllowance;
       r.percent = r.referenceSalary > 0 ? (r.total / r.referenceSalary) * 100 : null;
     }
   });
@@ -182,7 +182,7 @@ export async function fetchAnnualBonusStatement(year: string): Promise<AnnualBon
   salaries.forEach(s => {
     if (!s.employee_id) return;
     profileSalaries[s.employee_id] = {
-      net: calcNet({
+      gross: calcFullGross({
         basicSalary: num(s.basic_salary), transportAllowance: num(s.transport_allowance),
         incentives: num(s.incentives), livingAllowance: num(s.living_allowance),
         stationAllowance: num(s.station_allowance), mobileAllowance: num(s.mobile_allowance),

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { calcFullGross, calcNet } from '@/lib/salaryCalculations';
 import { buildAnnualBonusStatement, statementTotals, type StatementSources } from '@/lib/annualBonusStatement';
 
 const base = (): StatementSources => ({
@@ -10,10 +11,20 @@ const base = (): StatementSources => ({
     { employee_id: 'a', month: '11', bonus_amount: 0, net_salary: 10000, station_id: 's1', department_id: 'd1' },
     { employee_id: 'a', month: '07', bonus_amount: 250, net_salary: 20000 },
   ],
-  profileSalaries: { a: { net: 13906, rosterAllowance: 0, isSharm: false } },
+  profileSalaries: { a: { gross: 13906, rosterAllowance: 0, isSharm: false } },
 });
 
 describe('annual bonus statement', () => {
+  it('uses full gross without deducting employee insurance or adding roster', () => {
+    const components = { basicSalary: 10000, transportAllowance: 1000, incentives: 2000,
+      livingAllowance: 500, stationAllowance: 300, mobileAllowance: 200, employeeInsurance: 94 };
+    expect(calcFullGross(components)).toBe(14000);
+    expect(calcNet(components)).toBe(13906);
+    const src = base();
+    src.profileSalaries.a.gross = calcFullGross(components);
+    expect(buildAnnualBonusStatement(src).rows[0].referenceSalary).toBe(14000);
+  });
+
   it('adds periodic, performance, non-recurring and monthly payroll bonuses into one total', () => {
     const { rows, periodicNumbers, performanceQuarters } = buildAnnualBonusStatement(base());
     expect(rows).toHaveLength(1);
@@ -26,17 +37,17 @@ describe('annual bonus statement', () => {
     expect(performanceQuarters).toEqual([2, 3]);
   });
 
-  it('divides by the employee salary-and-allowances net, not monthly payroll net', () => {
+  it('divides by the employee salary-and-allowances gross, not monthly payroll net', () => {
     const r = buildAnnualBonusStatement(base()).rows[0];
-    expect(r.profileNet).toBe(13906);
+    expect(r.profileGross).toBe(13906);
     expect(r.referenceSalary).toBe(13906);
     expect(r.percent).toBeCloseTo(17000 / 13906 * 100);
     expect(r.stationId).toBe('s1');
   });
 
-  it('adds roster once to profile net for eligible Sharm staff', () => {
+  it('adds roster once to profile gross for eligible Sharm staff', () => {
     const src = base();
-    src.profileSalaries.a = { net: 10000, rosterAllowance: 7000, isSharm: true };
+    src.profileSalaries.a = { gross: 10000, rosterAllowance: 7000, isSharm: true };
     const r = buildAnnualBonusStatement(src).rows[0];
     expect(r.rosterAllowance).toBe(7000);
     expect(r.referenceSalary).toBe(17000);
@@ -76,7 +87,7 @@ describe('annual bonus statement', () => {
 
   it('shows no percentage for a zero profile salary, without using payroll net', () => {
     const src = base();
-    src.profileSalaries.a.net = 0;
+    src.profileSalaries.a.gross = 0;
     const r = buildAnnualBonusStatement(src).rows[0];
     expect(r.referenceSalary).toBe(0);
     expect(r.percent).toBeNull();
