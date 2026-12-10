@@ -30,3 +30,4 @@
 
 - Bonus and Eid quarter reports share `bonusQuarterReport.ts`: percentages divide by the quarter's average monthly net payroll over its saved months, and performance bonuses belong to the quarter they evaluate — one definition keeps the three report tabs and exports consistent.
 - Salary Structure is a read-only view from saved `payroll_entries` using the category bounds in `salaryStructure.ts`; job level is read from the current employee row because payroll rows hold no level snapshot.
+- The annual bonus statement uses `annualBonusStatement.ts`: non-Eid bonuses (periodic, performance, non-recurring, payroll `bonus_amount`) per employee, divided by the last saved net salary of the year plus `salary_records.roster_allowance` — a read-only view, so saved payroll and bonuses never change.

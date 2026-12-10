@@ -24,6 +24,7 @@ const EidBonuses = lazyWithRetry(() => import('@/components/salaries/EidBonuses'
 const BonusManagement = lazyWithRetry(() => import('@/components/salaries/BonusManagement').then(m => ({ default: m.BonusManagement })));
 const NonRecurringBonuses = lazyWithRetry(() => import('@/components/salaries/NonRecurringBonuses').then(m => ({ default: m.NonRecurringBonuses })));
 const ExtraDaysAllowance = lazyWithRetry(() => import('@/components/salaries/ExtraDaysAllowance').then(m => ({ default: m.ExtraDaysAllowance })));
+const AnnualBonusStatement = lazyWithRetry(() => import('@/components/salaries/AnnualBonusStatement').then(m => ({ default: m.AnnualBonusStatement })));
 const PerformanceBonuses = lazyWithRetry(() => import('@/components/salaries/PerformanceBonuses').then(m => ({ default: m.PerformanceBonuses })));
 
 
@@ -72,6 +73,7 @@ const Salaries = () => {
     { id: 'bonus', label: isRTL ? 'المكافأة' : 'Bonus' },
     { id: 'performance-bonus', label: isRTL ? 'مكافآت دورية (تقييم)' : 'Periodic Bonus (Eval)' },
     { id: 'non-recurring-bonuses', label: isRTL ? 'مكافآت غير دورية' : 'Non-Recurring Bonuses' },
+    { id: 'annual-bonus-statement', label: isRTL ? 'بيان المكافآت السنوية' : 'Annual Bonus Statement' },
     { id: 'extra-days', label: isRTL ? 'بدل عمل أيام إضافية' : 'Extra Days Allowance' },
   ];
 
@@ -146,6 +148,9 @@ const Salaries = () => {
         )}
         {activeTab === 'non-recurring-bonuses' && (!evalOnly || allowedSubTabs.includes('non-recurring-bonuses')) && (
           <TabsContent value="non-recurring-bonuses"><Suspense fallback={<TabFallback />}><NonRecurringBonuses /></Suspense></TabsContent>
+        )}
+        {!evalOnly && activeTab === 'annual-bonus-statement' && (
+          <TabsContent value="annual-bonus-statement"><Suspense fallback={<TabFallback />}><AnnualBonusStatement /></Suspense></TabsContent>
         )}
         {activeTab === 'extra-days' && (!evalOnly || allowedSubTabs.includes('extra-days')) && (
           <TabsContent value="extra-days"><Suspense fallback={<TabFallback />}><ExtraDaysAllowance /></Suspense></TabsContent>
