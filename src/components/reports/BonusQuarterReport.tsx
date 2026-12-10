@@ -150,28 +150,34 @@ export const BonusQuarterReport = ({ mode, year }: { mode: BonusReportMode; year
               <Table>
                 <TableHeader>
                   <TableRow>
-                    {exportColumns.map(c => <TableHead key={c.key} className="text-center whitespace-nowrap">{ar ? c.headerAr : c.headerEn}</TableHead>)}
+                    {exportColumns.filter(c => c.key !== 'payrollAverage' && c.key !== 'quarter').map(c => <TableHead key={c.key} className="text-center px-2">{ar ? c.headerAr : c.headerEn}</TableHead>)}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {visibleQuarters.map(q => (
                     [
-                      ...q.items.map((i, idx) => (
+                      <TableRow key={`${q.quarter}-head`} className="bg-muted/30">
+                        <TableCell colSpan={7} className="px-2 py-2 font-bold text-primary">{quarterName(q.quarter)}</TableCell>
+                      </TableRow>,
+                      ...q.items.map(i => (
                         <TableRow key={`${q.quarter}-${i.kind}-${i.number}`}>
-                          <TableCell className="text-center font-medium whitespace-nowrap">{idx === 0 ? quarterName(q.quarter) : ''}</TableCell>
-                          <TableCell className="text-center whitespace-nowrap">{itemName(i)}</TableCell>
-                          <TableCell className="text-center" dir="ltr">{showDate(i.date)}</TableCell>
-                          <TableCell className="text-center">{i.staffCount.toLocaleString('en-US')}</TableCell>
-                          <TableCell className="text-center whitespace-nowrap" dir="ltr">{money(i.min)} – {money(i.max)}</TableCell>
-                          <TableCell className="text-center" dir="ltr">{money(i.average)}</TableCell>
-                          <TableCell className="text-center font-medium" dir="ltr">{money(i.total)}</TableCell>
-                          <TableCell className="text-center" dir="ltr">{money(q.payroll.average)}</TableCell>
-                          <TableCell className="text-center font-medium" dir="ltr">{pct(i.percent)}</TableCell>
+                          <TableCell className="px-2 text-center whitespace-nowrap">{itemName(i)}</TableCell>
+                          <TableCell className="px-2 text-center" dir="ltr">{showDate(i.date)}</TableCell>
+                          <TableCell className="px-2 text-center">{i.staffCount.toLocaleString('en-US')}</TableCell>
+                          <TableCell className="px-2 text-center whitespace-nowrap" dir="ltr">{money(i.min)} – {money(i.max)}</TableCell>
+                          <TableCell className="px-2 text-center" dir="ltr">{money(i.average)}</TableCell>
+                          <TableCell className="px-2 text-center font-medium" dir="ltr">{money(i.total)}</TableCell>
+                          <TableCell className="px-2 text-center font-medium" dir="ltr">{pct(i.percent)}</TableCell>
                         </TableRow>
                       )),
                       <TableRow key={`${q.quarter}-total`} className="bg-muted/60 font-bold" data-testid={`quarter-total-${q.quarter}`}>
-                        <TableCell className="text-center" colSpan={3}>
+                        <TableCell className="px-2 text-center" colSpan={2}>
                           {ar ? `إجمالي الربع Q${q.quarter}` : `Q${q.quarter} total`}
+                          {q.payroll.months > 0 && (
+                            <span className="block text-xs font-normal text-muted-foreground">
+                              {ar ? 'متوسط رواتب الربع: ' : 'Quarter average payroll: '}<span dir="ltr">{money(q.payroll.average)}</span>
+                            </span>
+                          )}
                           {q.payroll.months > 0 && q.payroll.months < 3 && (
                             <span className="block text-xs font-normal text-muted-foreground">
                               {ar ? `المتوسط على ${q.payroll.months} من 3 أشهر محفوظة` : `Average over ${q.payroll.months} of 3 saved months`}
@@ -183,23 +189,21 @@ export const BonusQuarterReport = ({ mode, year }: { mode: BonusReportMode; year
                             </span>
                           )}
                         </TableCell>
-                        <TableCell className="text-center">{q.payments.toLocaleString('en-US')}</TableCell>
+                        <TableCell className="px-2 text-center">{q.payments.toLocaleString('en-US')}</TableCell>
                         <TableCell />
                         <TableCell />
-                        <TableCell className="text-center" dir="ltr">{money(q.total)}</TableCell>
-                        <TableCell className="text-center" dir="ltr">{money(q.payroll.average)}</TableCell>
-                        <TableCell className="text-center" dir="ltr">{pct(q.percent)}</TableCell>
+                        <TableCell className="px-2 text-center" dir="ltr">{money(q.total)}</TableCell>
+                        <TableCell className="px-2 text-center" dir="ltr">{pct(q.percent)}</TableCell>
                       </TableRow>,
                     ]
                   ))}
                   <TableRow className="bg-primary/10 font-bold" data-testid="grand-total">
-                    <TableCell className="text-center" colSpan={3}>{ar ? 'الإجمالي العام' : 'Grand total'}</TableCell>
-                    <TableCell className="text-center">{report.payments.toLocaleString('en-US')}</TableCell>
+                    <TableCell className="px-2 text-center" colSpan={2}>{ar ? 'الإجمالي العام' : 'Grand total'}</TableCell>
+                    <TableCell className="px-2 text-center">{report.payments.toLocaleString('en-US')}</TableCell>
                     <TableCell />
                     <TableCell />
-                    <TableCell className="text-center" dir="ltr">{money(report.total)}</TableCell>
-                    <TableCell className="text-center" dir="ltr">{money(report.yearAverage)}</TableCell>
-                    <TableCell className="text-center" dir="ltr">{pct(report.percent)}</TableCell>
+                    <TableCell className="px-2 text-center" dir="ltr">{money(report.total)}</TableCell>
+                    <TableCell className="px-2 text-center" dir="ltr">{pct(report.percent)}</TableCell>
                   </TableRow>
                 </TableBody>
               </Table>
