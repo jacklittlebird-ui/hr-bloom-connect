@@ -19,6 +19,8 @@ import { exportEmployeeDetailExcel, type EDRow, type EDKpi } from '@/lib/employe
 import { toast } from 'sonner';
 import { SalaryComparison } from '@/components/reports/SalaryComparison';
 import { PayrollAttachmentReport } from '@/components/reports/PayrollAttachmentReport';
+import { BonusQuarterReport } from '@/components/reports/BonusQuarterReport';
+import { useQueryClient } from '@tanstack/react-query';
 
 const COLORS = ['#3b82f6', '#22c55e', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899', '#f97316', '#14b8a6', '#6366f1', '#84cc16', '#e11d48', '#0ea5e9', '#a855f7'];
 
@@ -56,6 +58,7 @@ const SalaryReports = () => {
   const { language, isRTL } = useLanguage();
   const ar = language === 'ar';
   const { payrollEntries, refreshPayroll } = usePayrollData();
+  const queryClient = useQueryClient();
   const { reportRef, handlePrint, exportToCSV, exportToPDF, exportBilingualPDF, exportBilingualCSV } = useReportExport();
 
   const [selectedYear, setSelectedYear] = useState(String(new Date().getFullYear()));
@@ -950,6 +953,9 @@ const SalaryReports = () => {
     { id: 'allowances', label: ar ? 'تحليل البدلات والخصومات' : 'Allowances & Deductions' },
     { id: 'compare', label: ar ? 'مقارنة المرتبات' : 'Salary Comparison' },
     { id: 'attachment', label: ar ? 'مرفق المرتبات' : 'Payroll Attachment' },
+    { id: 'bonus-report', label: ar ? 'تقرير المكافآت' : 'Bonuses Report' },
+    { id: 'eid-report', label: ar ? 'تقرير العيديات' : 'Eid Grants Report' },
+    { id: 'bonus-total', label: ar ? 'إجمالي المكافآت والعيديات' : 'Bonuses & Eid Total' },
   ];
 
   return (
@@ -959,7 +965,7 @@ const SalaryReports = () => {
           <h1 className="text-2xl font-bold text-foreground">{ar ? 'تقارير الرواتب التحليلية' : 'Salary Analytics Reports'}</h1>
           <p className="text-muted-foreground mt-1">{ar ? 'تقارير وتحليلات تفصيلية لمسير الرواتب' : 'Detailed payroll analytics and reports'}</p>
         </div>
-        <Button variant="outline" size="icon" onClick={() => { refreshPayroll(); }}>
+        <Button variant="outline" size="icon" onClick={() => { refreshPayroll(); queryClient.invalidateQueries({ queryKey: ['bonus-quarter-report'] }); }}>
           <RefreshCw className="w-4 h-4" />
         </Button>
       </div>
@@ -1595,6 +1601,18 @@ const SalaryReports = () => {
 
         <TabsContent value="attachment">
           <PayrollAttachmentReport />
+        </TabsContent>
+
+        <TabsContent value="bonus-report">
+          {activeTab === 'bonus-report' && <BonusQuarterReport mode="bonuses" year={selectedYear} />}
+        </TabsContent>
+
+        <TabsContent value="eid-report">
+          {activeTab === 'eid-report' && <BonusQuarterReport mode="eid" year={selectedYear} />}
+        </TabsContent>
+
+        <TabsContent value="bonus-total">
+          {activeTab === 'bonus-total' && <BonusQuarterReport mode="total" year={selectedYear} />}
         </TabsContent>
       </Tabs>
     </DashboardLayout>

@@ -27,3 +27,6 @@
 
 - Employee history status summaries use `recordStatusTotals` for independent day/hour quantities; overtime uses `overtimeAddedDays` so first-Eid-day weighting stays consistent with annual balances.
 - Entitlement-card pending quantities use `pendingBalanceAmounts` in history and portal; full-year portal aggregates include approved/pending rows with stable pagination, while only approved rows affect usage and remaining balances.
+
+- Bonus and Eid quarter reports share `bonusQuarterReport.ts`: percentages divide by the quarter's average monthly net payroll over its saved months, and performance bonuses belong to the quarter they evaluate — one definition keeps the three report tabs and exports consistent.
+- Salary Structure is a read-only view from saved `payroll_entries` using the category bounds in `salaryStructure.ts`; job level is read from the current employee row because payroll rows hold no level snapshot.
