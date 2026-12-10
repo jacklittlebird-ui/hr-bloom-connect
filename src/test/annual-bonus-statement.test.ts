@@ -10,7 +10,7 @@ const base = (): StatementSources => ({
     { employee_id: 'a', month: '11', bonus_amount: 0, net_salary: 10000, station_id: 's1', department_id: 'd1' },
     { employee_id: 'a', month: '07', bonus_amount: 250, net_salary: 20000 },
   ],
-  rosterAllowance: {},
+  profileSalaries: { a: { net: 13906, rosterAllowance: 0, isSharm: false } },
 });
 
 describe('annual bonus statement', () => {
@@ -26,18 +26,17 @@ describe('annual bonus statement', () => {
     expect(performanceQuarters).toEqual([2, 3]);
   });
 
-  it('divides by the last saved net salary of the year, not the highest or the first', () => {
+  it('divides by the employee salary-and-allowances net, not monthly payroll net', () => {
     const r = buildAnnualBonusStatement(base()).rows[0];
-    expect(r.lastMonth).toBe('11');
-    expect(r.lastNet).toBe(10000);
-    expect(r.referenceSalary).toBe(10000);
-    expect(r.percent).toBe(170);
+    expect(r.profileNet).toBe(13906);
+    expect(r.referenceSalary).toBe(13906);
+    expect(r.percent).toBeCloseTo(17000 / 13906 * 100);
     expect(r.stationId).toBe('s1');
   });
 
-  it('adds the roster allowance to the last net salary for staff who have one', () => {
+  it('adds roster once to profile net for eligible Sharm staff', () => {
     const src = base();
-    src.rosterAllowance = { a: 7000 };
+    src.profileSalaries.a = { net: 10000, rosterAllowance: 7000, isSharm: true };
     const r = buildAnnualBonusStatement(src).rows[0];
     expect(r.rosterAllowance).toBe(7000);
     expect(r.referenceSalary).toBe(17000);
@@ -52,10 +51,10 @@ describe('annual bonus statement', () => {
     expect(buildAnnualBonusStatement(src).rows.map(r => r.employeeId)).toEqual(['a']);
   });
 
-  it('shows no percentage when the employee has no saved payroll in the year', () => {
+  it('shows no percentage when no salary-and-allowances record exists', () => {
     const src = base();
     src.nonRecurring.push({ employee_id: 'c', amount: 2000 });
-    src.rosterAllowance = { c: 5000 };
+    src.payroll.push({ employee_id: 'c', month: '11', bonus_amount: 0, net_salary: 5000 });
     const { rows } = buildAnnualBonusStatement(src);
     const c = rows.find(r => r.employeeId === 'c')!;
     expect(c.total).toBe(2000);
@@ -64,7 +63,31 @@ describe('annual bonus statement', () => {
     // Totals compare only employees that have a reference salary.
     const t = statementTotals(rows);
     expect(t.total).toBe(19000);
-    expect(t.referenceSalary).toBe(10000);
-    expect(t.percent).toBe(170);
+    expect(t.referenceSalary).toBe(13906);
+    expect(t.percent).toBeCloseTo(17000 / 13906 * 100);
   });
+  it('does not add roster outside Sharm', () => {
+    const src = base();
+    src.profileSalaries.a.rosterAllowance = 7000;
+    const r = buildAnnualBonusStatement(src).rows[0];
+    expect(r.rosterAllowance).toBe(0);
+    expect(r.referenceSalary).toBe(13906);
+  });
+
+  it('shows no percentage for a zero profile salary, without using payroll net', () => {
+    const src = base();
+    src.profileSalaries.a.net = 0;
+    const r = buildAnnualBonusStatement(src).rows[0];
+    expect(r.referenceSalary).toBe(0);
+    expect(r.percent).toBeNull();
+  });
+
+  it('uses profile salary even without any saved monthly payroll', () => {
+    const src = base();
+    src.payroll = [];
+    const r = buildAnnualBonusStatement(src).rows[0];
+    expect(r.referenceSalary).toBe(13906);
+    expect(r.percent).toBeCloseTo(15750 / 13906 * 100);
+  });
+
 });
