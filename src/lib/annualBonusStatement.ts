@@ -1,8 +1,9 @@
 import { supabase } from '@/integrations/supabase/client';
 import { fetchAllPages } from '@/lib/fetchAllPages';
+import { calcNet } from '@/lib/salaryCalculations';
 import { performanceQuarter } from '@/lib/bonusQuarterReport';
 
-/** Annual bonus statement: every non-Eid bonus an employee received in a year, against their last saved net salary. */
+/** Annual bonus statement: every non-Eid bonus an employee received in a year, against the net salary in their annual salary-and-allowances record. */
 
 export interface StatementSources {
   periodic: { employee_id: string | null; bonus_number: number | null; amount: number | null }[];
@@ -12,8 +13,8 @@ export interface StatementSources {
     employee_id: string | null; month: string; bonus_amount: number | null; net_salary: number | null;
     station_id?: string | null; department_id?: string | null;
   }[];
-  /** Roster allowance per employee (Sharm El Sheikh staff with a roster); zero or missing means none. */
-  rosterAllowance: Record<string, number>;
+  /** Profile salary for the selected year; roster is included only for Sharm staff. */
+  profileSalaries: Record<string, { net: number; rosterAllowance: number; isSharm: boolean }>;
 }
 
 export interface StatementRow {
@@ -23,11 +24,10 @@ export interface StatementRow {
   nonRecurring: number;
   payrollBonus: number;
   total: number;
-  /** Net salary of the latest saved month of the year; null when no payroll is saved. */
-  lastNet: number | null;
-  lastMonth: string | null;
+  /** Net salary from the selected year’s employee salary-and-allowances record. */
+  profileNet: number | null;
   rosterAllowance: number;
-  /** lastNet + rosterAllowance; null when no payroll is saved. */
+  /** profileNet + eligible roster; null when no profile salary record exists. */
   referenceSalary: number | null;
   percent: number | null;
   /** Placement snapshot of the latest saved payroll row. */
@@ -61,7 +61,7 @@ export function buildAnnualBonusStatement(src: StatementSources): AnnualBonusSta
     if (!r) {
       r = {
         employeeId: id, periodic: {}, performance: {}, nonRecurring: 0, payrollBonus: 0, total: 0,
-        lastNet: null, lastMonth: null, rosterAllowance: 0, referenceSalary: null, percent: null,
+        profileNet: null, rosterAllowance: 0, referenceSalary: null, percent: null,
         stationId: null, departmentId: null,
       };
       rows.set(id, r);
@@ -107,12 +107,14 @@ export function buildAnnualBonusStatement(src: StatementSources): AnnualBonusSta
       + Object.values(r.performance).reduce((s, a) => s + a, 0) + r.nonRecurring + r.payrollBonus;
     const last = latest.get(r.employeeId);
     if (last) {
-      r.lastNet = num(last.net_salary);
-      r.lastMonth = String(last.month);
       r.stationId = last.station_id ?? null;
       r.departmentId = last.department_id ?? null;
-      r.rosterAllowance = Math.max(0, num(src.rosterAllowance[r.employeeId]));
-      r.referenceSalary = r.lastNet + r.rosterAllowance;
+    }
+    const salary = src.profileSalaries[r.employeeId];
+    if (salary) {
+      r.profileNet = num(salary.net);
+      r.rosterAllowance = salary.isSharm ? Math.max(0, num(salary.rosterAllowance)) : 0;
+      r.referenceSalary = r.profileNet + r.rosterAllowance;
       r.percent = r.referenceSalary > 0 ? (r.total / r.referenceSalary) * 100 : null;
     }
   });
@@ -164,22 +166,35 @@ export async function fetchAnnualBonusStatement(year: string): Promise<AnnualBon
     fetchAllPages<any>((f, t) => supabase.from('payroll_entries')
       .select('id, employee_id, month, bonus_amount, net_salary, station_id, department_id').eq('year', year).order('id').range(f, t)),
     fetchAllPages<any>((f, t) => supabase.from('salary_records')
-      .select('id, employee_id, year, roster_allowance').eq('year', year).order('id').range(f, t)),
+      .select('id, employee_id, year, basic_salary, transport_allowance, incentives, living_allowance, station_allowance, mobile_allowance, employee_insurance, roster_allowance').eq('year', year).order('id').range(f, t)),
     fetchAllPages<any>((f, t) => supabase.from('employees')
       .select('id, employee_code, name_ar, name_en, station_id, department_id, job_title_ar, job_title_en').order('id').range(f, t)),
     fetchAllPages<any>((f, t) => supabase.from('stations').select('id, name_ar, name_en').order('id').range(f, t)),
     fetchAllPages<any>((f, t) => supabase.from('departments').select('id, name_ar, name_en').order('id').range(f, t)),
   ]);
 
-  // Use only the selected year's saved roster allowance; never borrow from another year.
-  const rosterAllowance: Record<string, number> = {};
-  salaries.forEach(s => { if (s.employee_id) rosterAllowance[s.employee_id] = num(s.roster_allowance); });
-
   const employeeMap: Record<string, StatementEmployee> = {};
   employees.forEach(e => { employeeMap[e.id] = e; });
 
+  // Compare by the configured station UUID, never by employee display text or allowance presence.
+  const sharmStationId = stations.find(s => s.name_ar === 'شرم الشيخ' || s.name_en === 'Sharm El Sheikh')?.id;
+  const profileSalaries: StatementSources['profileSalaries'] = {};
+  salaries.forEach(s => {
+    if (!s.employee_id) return;
+    profileSalaries[s.employee_id] = {
+      net: calcNet({
+        basicSalary: num(s.basic_salary), transportAllowance: num(s.transport_allowance),
+        incentives: num(s.incentives), livingAllowance: num(s.living_allowance),
+        stationAllowance: num(s.station_allowance), mobileAllowance: num(s.mobile_allowance),
+        employeeInsurance: num(s.employee_insurance),
+      }),
+      rosterAllowance: num(s.roster_allowance),
+      isSharm: !!sharmStationId && employeeMap[s.employee_id]?.station_id === sharmStationId,
+    };
+  });
+
   return {
-    statement: buildAnnualBonusStatement({ periodic, performance, nonRecurring, payroll, rosterAllowance }),
+    statement: buildAnnualBonusStatement({ periodic, performance, nonRecurring, payroll, profileSalaries }),
     employees: employeeMap,
     stations,
     departments,

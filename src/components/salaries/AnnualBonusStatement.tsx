@@ -91,7 +91,7 @@ export const AnnualBonusStatement = () => {
     code: ar ? 'الكود' : 'Code', name: ar ? 'الاسم' : 'Name', station: ar ? 'المحطة' : 'Station',
     department: ar ? 'القسم' : 'Department', job: ar ? 'الوظيفة' : 'Job title',
     nonRecurring: ar ? 'مكافآت غير دورية' : 'Non-recurring', payroll: ar ? 'مكافآت الرواتب الشهرية' : 'Monthly payroll bonuses',
-    total: ar ? 'إجمالي المكافآت' : 'Total bonuses', lastNet: ar ? 'آخر صافي راتب' : 'Last net salary',
+    total: ar ? 'إجمالي المكافآت' : 'Total bonuses', profileNet: ar ? 'صافي الراتب والبدلات' : 'Salary and allowances net',
     roster: ar ? 'بدل الروستر' : 'Roster allowance', reference: ar ? 'الراتب المنسوب إليه' : 'Reference salary',
     percent: ar ? 'النسبة للراتب' : '% of salary', grand: ar ? 'الإجمالي' : 'Total',
   };
@@ -127,8 +127,8 @@ export const AnnualBonusStatement = () => {
           <CardTitle className="text-lg">{ar ? 'بيان المكافآت السنوية' : 'Annual Bonus Statement'}</CardTitle>
           <p className="text-sm text-muted-foreground whitespace-pre-wrap break-words">
             {ar
-              ? 'كل المكافآت التي حصل عليها الموظف خلال السنة عدا العيديات. النسبة = إجمالي المكافآت ÷ (آخر صافي راتب محفوظ + بدل الروستر لموظفي شرم الشيخ).'
-              : 'Every bonus an employee received in the year, excluding Eid grants. % = total bonuses ÷ (last saved net salary + roster allowance for Sharm El Sheikh staff).'}
+              ? 'كل المكافآت التي حصل عليها الموظف خلال السنة عدا العيديات. النسبة = إجمالي المكافآت ÷ (صافي الراتب والبدلات محفوظ + بدل الروستر لموظفي شرم الشيخ).'
+              : 'Every bonus an employee received in the year, excluding Eid grants. % = total bonuses ÷ (net salary from Employees → Salary and allowances for the selected year + roster allowance for eligible Sharm El Sheikh staff).'}
           </p>
         </CardHeader>
         <CardContent className="flex flex-col sm:flex-row flex-wrap gap-2">
@@ -201,9 +201,9 @@ export const AnnualBonusStatement = () => {
                       <TableCell className="whitespace-nowrap font-bold">{money(r.total)}</TableCell>
                       <TableCell className="whitespace-nowrap">
                         {r.referenceSalary === null ? '—' : money(r.referenceSalary)}
-                        {r.rosterAllowance > 0 && r.lastNet !== null && (
+                        {r.rosterAllowance > 0 && r.profileNet !== null && (
                           <span className="block text-xs text-muted-foreground">
-                            {money(r.lastNet)} + {money(r.rosterAllowance)} {ar ? 'روستر' : 'roster'}
+                            {money(r.profileNet)} + {money(r.rosterAllowance)} {ar ? 'روستر' : 'roster'}
                           </span>
                         )}
                       </TableCell>
@@ -241,6 +241,8 @@ export const AnnualBonusStatement = () => {
                   ...performanceQuarters.filter(q => r.performance[q]).map(q => [performanceLabel(q), money(r.performance[q])]),
                   ...(r.nonRecurring ? [[L.nonRecurring, money(r.nonRecurring)]] : []),
                   ...(r.payrollBonus ? [[L.payroll, money(r.payrollBonus)]] : []),
+                  [L.profileNet, r.profileNet === null ? '—' : money(r.profileNet)],
+                  ...(r.rosterAllowance > 0 ? [[L.roster, money(r.rosterAllowance)]] : []),
                   [L.reference, r.referenceSalary === null ? '—' : money(r.referenceSalary)],
                 ].map(([k, v]) => (
                   <div key={k} className="flex justify-between gap-3"><span className="text-muted-foreground">{k}</span><span>{v}</span></div>

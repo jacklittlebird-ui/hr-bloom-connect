@@ -1,4 +1,5 @@
 # Roadmap
+- [ ] Correct annual bonus reference to the selected year’s employee salary-and-allowances net, plus eligible Sharm roster; test calculations and verify live statement/Excel.
 - [x] Add annual employee bonus statement excluding Eid grants; 13 tests passed, temporary-admin check matched 2026 total 14,827,503.15 and 854 staff, individual ratio, filters/reload, Excel 854 rows + totals, Sharm and mobile cards.
 - [x] Add bonus, Eid and total quarter reports (percent of quarter average net payroll) to Salary Reports and rebuild Salary Structure from saved payroll (six net categories + job levels); 8 tests passed, signed-in temporary-admin check matched 2026 totals (17,877,553.15; Q1 32.74%) and November categories (916 employees). Exports, print and phone layout not exercised.
 - [x] Show separate annual, sick, casual and permission total/used/remaining balances in employee leave history; annual total includes approved overtime days. 23 tests passed; temporary-admin check on emp0001 matched all four triplets to saved records, desktop/mobile cards verified, build OK; no employee records changed.

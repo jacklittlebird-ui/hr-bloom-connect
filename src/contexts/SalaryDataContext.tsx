@@ -22,14 +22,8 @@ export interface SalaryRecord {
   incomeTax: number;
 }
 
-export const calcGross = (r: Omit<SalaryRecord, 'year' | 'employeeId' | 'stationLocation'>) =>
-  r.basicSalary + r.transportAllowance + r.incentives + r.stationAllowance + r.mobileAllowance;
-
-export const calcFullGross = (r: Omit<SalaryRecord, 'year' | 'employeeId' | 'stationLocation'>) =>
-  r.basicSalary + r.transportAllowance + r.incentives + r.livingAllowance + r.stationAllowance + r.mobileAllowance;
-
-export const calcNet = (r: Omit<SalaryRecord, 'year' | 'employeeId' | 'stationLocation'>) =>
-  calcFullGross(r) - r.employeeInsurance;
+import { calcGross, calcFullGross, calcNet } from '@/lib/salaryCalculations';
+export { calcGross, calcFullGross, calcNet };
 
 interface SalaryDataContextType {
   salaryRecords: SalaryRecord[];
