@@ -86,7 +86,9 @@ export const AnnualBonusStatement = () => {
   const periodicNumbers = data?.statement.periodicNumbers ?? [];
   const performanceQuarters = data?.statement.performanceQuarters ?? [];
   const periodicLabel = (n: number) => (ar ? `مكافأة دورية ${n}` : `Periodic bonus ${n}`);
-  const performanceLabel = (q: number) => (ar ? `تقييم الربع ${QUARTERS_AR[q - 1] ?? q}` : `Evaluation Q${q}`);
+  const estimatedQuarters = data?.statement.estimatedQuarters ?? [];
+  const performanceLabel = (q: number) => (ar ? `تقييم الربع ${QUARTERS_AR[q - 1] ?? q}` : `Evaluation Q${q}`)
+    + (estimatedQuarters.includes(q) ? (ar ? ' (تقديري)' : ' (estimated)') : '');
   const L = {
     code: ar ? 'الكود' : 'Code', name: ar ? 'الاسم' : 'Name', station: ar ? 'المحطة' : 'Station',
     department: ar ? 'القسم' : 'Department', job: ar ? 'الوظيفة' : 'Job title',
@@ -130,6 +132,13 @@ export const AnnualBonusStatement = () => {
               ? 'كل المكافآت التي حصل عليها الموظف خلال السنة عدا العيديات. النسبة = إجمالي المكافآت ÷ (إجمالي الموظفين ← الراتب والبدلات لسنة البيان + بدل الروستر لموظفي شرم الشيخ).'
               : 'Every bonus an employee received in the year, excluding Eid grants. % = total bonuses ÷ (gross salary from Employees → Salary and allowances for the selected year + roster allowance for eligible Sharm El Sheikh staff).'}
           </p>
+          {estimatedQuarters.length > 0 && (
+            <p className="text-sm text-muted-foreground whitespace-pre-wrap break-words">
+              {ar
+                ? 'الأعمدة «تقديري» لم تُحفظ مكافأتها بعد: المبلغ = نسبة المكافأة في تقييم الأداء × الراتب المنسوب إليه، ويُستبدل بالمبلغ المحفوظ عند حفظ مكافأة الربع.'
+                : 'Columns marked "estimated" have no saved bonus yet: amount = evaluation bonus % × reference salary, replaced by the saved amount once the quarter bonus is saved.'}
+            </p>
+          )}
         </CardHeader>
         <CardContent className="flex flex-col sm:flex-row flex-wrap gap-2">
           <StatementPicker value={year} onChange={setYear} label={ar ? 'السنة' : 'Year'}

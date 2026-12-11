@@ -93,6 +93,25 @@ describe('annual bonus statement', () => {
     expect(r.percent).toBeNull();
   });
 
+  it('estimates an unsaved evaluation quarter as bonus % × reference salary and adds it to total and percent', () => {
+    const src = base();
+    src.profileSalaries.a = { gross: 10000, rosterAllowance: 0, isSharm: false };
+    src.reviews = [
+      { employee_id: 'a', quarter: 'Q4', bonus_percentage: 40 },
+      { employee_id: 'a', quarter: 'Q3', bonus_percentage: 90 }, // saved quarter: the saved amount wins
+      { employee_id: 'a', quarter: 'M3', bonus_percentage: 20 }, // probation review pays no bonus
+      { employee_id: 'b', quarter: 'Q4', bonus_percentage: null }, // no percentage yet
+    ];
+    const s = buildAnnualBonusStatement(src);
+    const r = s.rows[0];
+    expect(s.rows).toHaveLength(1);
+    expect(r.performance).toEqual({ 2: 5000, 3: 7000, 4: 4000 });
+    expect(s.performanceQuarters).toEqual([2, 3, 4]);
+    expect(s.estimatedQuarters).toEqual([4]);
+    expect(r.total).toBe(21000);
+    expect(r.percent).toBe(210);
+  });
+
   it('uses profile salary even without any saved monthly payroll', () => {
     const src = base();
     src.payroll = [];

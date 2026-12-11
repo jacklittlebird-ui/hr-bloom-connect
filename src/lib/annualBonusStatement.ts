@@ -9,6 +9,8 @@ export interface StatementSources {
   periodic: { employee_id: string | null; bonus_number: number | null; amount: number | null }[];
   performance: { employee_id: string | null; quarter: string | null; amount: number | null }[];
   nonRecurring: { employee_id: string | null; amount: number | null }[];
+  /** Evaluation bonus percentages; used only for quarters with no saved performance bonus yet. */
+  reviews?: { employee_id: string | null; quarter: string | null; bonus_percentage: number | null }[];
   payroll: {
     employee_id: string | null; month: string; bonus_amount: number | null; net_salary: number | null;
     station_id?: string | null; department_id?: string | null;
@@ -50,9 +52,19 @@ export interface AnnualBonusStatement {
   rows: StatementRow[];
   periodicNumbers: number[];
   performanceQuarters: number[];
+  /** Quarters whose amounts are evaluation % × reference salary because no bonus is saved yet. */
+  estimatedQuarters: number[];
 }
 
 const num = (v: unknown) => Number(v) || 0;
+
+/** Profile gross plus roster for Sharm staff only; undefined without a salary record. */
+function referenceOf(salary?: StatementSources['profileSalaries'][string]) {
+  if (!salary) return undefined;
+  const gross = num(salary.gross);
+  const roster = salary.isSharm ? Math.max(0, num(salary.rosterAllowance)) : 0;
+  return { gross, roster, total: gross + roster };
+}
 
 export function buildAnnualBonusStatement(src: StatementSources): AnnualBonusStatement {
   const rows = new Map<string, StatementRow>();
@@ -85,6 +97,24 @@ export function buildAnnualBonusStatement(src: StatementSources): AnnualBonusSta
     const r = row(p.employee_id);
     r.performance[q] = (r.performance[q] ?? 0) + num(p.amount);
   }
+  // A quarter with saved bonus rows always wins; otherwise estimate from the evaluation percentage.
+  const savedQuarters = new Set<number>(src.performance.map(p => performanceQuarter(p.quarter) ?? 0));
+  const estimatedQuarters = new Set<number>();
+  const bestPct = new Map<string, number>();
+  for (const v of src.reviews ?? []) {
+    const m = /^Q([1-4])$/.exec(String(v.quarter ?? '').trim().toUpperCase());
+    if (!v.employee_id || !m || savedQuarters.has(+m[1]) || num(v.bonus_percentage) <= 0) continue;
+    const key = `${v.employee_id}|${m[1]}`;
+    bestPct.set(key, Math.max(bestPct.get(key) ?? 0, num(v.bonus_percentage)));
+  }
+  bestPct.forEach((pct, key) => {
+    const [id, q] = key.split('|');
+    const reference = referenceOf(src.profileSalaries[id]);
+    if (!reference || reference.total <= 0) return;
+    estimatedQuarters.add(+q);
+    performanceQuarters.add(+q);
+    row(id).performance[+q] = Math.round(reference.total * pct) / 100;
+  });
   for (const p of src.nonRecurring) {
     if (!p.employee_id || !num(p.amount)) continue;
     row(p.employee_id).nonRecurring += num(p.amount);
@@ -110,11 +140,11 @@ export function buildAnnualBonusStatement(src: StatementSources): AnnualBonusSta
       r.stationId = last.station_id ?? null;
       r.departmentId = last.department_id ?? null;
     }
-    const salary = src.profileSalaries[r.employeeId];
-    if (salary) {
-      r.profileGross = num(salary.gross);
-      r.rosterAllowance = salary.isSharm ? Math.max(0, num(salary.rosterAllowance)) : 0;
-      r.referenceSalary = r.profileGross + r.rosterAllowance;
+    const reference = referenceOf(src.profileSalaries[r.employeeId]);
+    if (reference) {
+      r.profileGross = reference.gross;
+      r.rosterAllowance = reference.roster;
+      r.referenceSalary = reference.total;
       r.percent = r.referenceSalary > 0 ? (r.total / r.referenceSalary) * 100 : null;
     }
   });
@@ -123,6 +153,7 @@ export function buildAnnualBonusStatement(src: StatementSources): AnnualBonusSta
     rows: [...rows.values()],
     periodicNumbers: [...periodicNumbers].sort((a, b) => a - b),
     performanceQuarters: [...performanceQuarters].sort((a, b) => a - b),
+    estimatedQuarters: [...estimatedQuarters].sort((a, b) => a - b),
   };
 }
 
@@ -156,11 +187,13 @@ export interface AnnualBonusStatementData {
 
 /** Loads one year's bonus sources page by page; every table can exceed the API row limit. */
 export async function fetchAnnualBonusStatement(year: string): Promise<AnnualBonusStatementData> {
-  const [periodic, performance, nonRecurring, payroll, salaries, employees, stations, departments] = await Promise.all([
+  const [periodic, performance, reviews, nonRecurring, payroll, salaries, employees, stations, departments] = await Promise.all([
     fetchAllPages<any>((f, t) => supabase.from('bonus_records')
       .select('id, employee_id, bonus_number, amount').eq('year', year).order('id').range(f, t)),
     fetchAllPages<any>((f, t) => supabase.from('performance_bonus_records')
       .select('id, employee_id, quarter, amount').eq('year', year).order('id').range(f, t)),
+    fetchAllPages<any>((f, t) => supabase.from('performance_reviews')
+      .select('id, employee_id, quarter, bonus_percentage').eq('year', year).order('id').range(f, t)),
     fetchAllPages<any>((f, t) => supabase.from('non_recurring_bonuses')
       .select('id, employee_id, amount').like('bonus_month', `${year}-%`).order('id').range(f, t)),
     fetchAllPages<any>((f, t) => supabase.from('payroll_entries')
@@ -194,7 +227,7 @@ export async function fetchAnnualBonusStatement(year: string): Promise<AnnualBon
   });
 
   return {
-    statement: buildAnnualBonusStatement({ periodic, performance, nonRecurring, payroll, profileSalaries }),
+    statement: buildAnnualBonusStatement({ periodic, performance, reviews, nonRecurring, payroll, profileSalaries }),
     employees: employeeMap,
     stations,
     departments,
