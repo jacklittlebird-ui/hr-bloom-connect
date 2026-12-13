@@ -549,8 +549,8 @@ export const PerformanceBonuses = () => {
     percent: ar ? 'النسبة للراتب' : '% of salary',
   };
   const yearColumnCount = periodicNumbers.length + otherQuarters.length + 5;
-  const yearHeads = [...periodicNumbers.map(periodicLabel), ...otherQuarters.map(quarterLabel),
-    YL.nonRecurring, YL.payroll, YL.total, YL.reference, YL.percent];
+  const yearHeads = [YL.total, YL.percent, ...periodicNumbers.map(periodicLabel), ...otherQuarters.map(quarterLabel),
+    YL.nonRecurring, YL.payroll, YL.reference];
   // Until the yearly items arrive, show a placeholder instead of a total that misses them.
   const statementReady = !!statementData;
   const pendingText = statementError ? (ar ? 'تعذر التحميل' : 'Failed to load') : '…';
@@ -559,11 +559,12 @@ export const PerformanceBonuses = () => {
   ));
   const yearCells = (y: StatementRow | undefined) => !statementReady ? <>{pendingCells()}</> : (
     <>
+      <TableCell className="whitespace-nowrap font-bold bg-primary/5">{money(y?.total ?? 0)}</TableCell>
+      <TableCell className="whitespace-nowrap font-bold text-primary bg-primary/5">{pctOrDash(y?.percent ?? null)}</TableCell>
       {periodicNumbers.map(n => <TableCell key={`p${n}`} className="whitespace-nowrap">{moneyOrDash(y?.periodic[n])}</TableCell>)}
       {otherQuarters.map(q => <TableCell key={`q${q}`} className="whitespace-nowrap">{moneyOrDash(y?.performance[q])}</TableCell>)}
       <TableCell className="whitespace-nowrap">{moneyOrDash(y?.nonRecurring)}</TableCell>
       <TableCell className="whitespace-nowrap">{moneyOrDash(y?.payrollBonus)}</TableCell>
-      <TableCell className="whitespace-nowrap font-bold bg-primary/5">{money(y?.total ?? 0)}</TableCell>
       <TableCell className="whitespace-nowrap bg-primary/5">
         {y?.referenceSalary == null ? '—' : money(y.referenceSalary)}
         {!!y && y.rosterAllowance > 0 && y.profileGross !== null && (
@@ -572,18 +573,17 @@ export const PerformanceBonuses = () => {
           </span>
         )}
       </TableCell>
-      <TableCell className="whitespace-nowrap font-bold text-primary bg-primary/5">{pctOrDash(y?.percent ?? null)}</TableCell>
     </>
   );
   const yearTotalCells = (t: StatementTotals | undefined) => !statementReady ? <>{pendingCells()}</> : (
     <>
+      <TableCell className="whitespace-nowrap">{money(t?.total ?? 0)}</TableCell>
+      <TableCell className="whitespace-nowrap text-primary">{pctOrDash(t?.percent ?? null)}</TableCell>
       {periodicNumbers.map(n => <TableCell key={`tp${n}`} className="whitespace-nowrap">{moneyOrDash(t?.periodic[n])}</TableCell>)}
       {otherQuarters.map(q => <TableCell key={`tq${q}`} className="whitespace-nowrap">{moneyOrDash(t?.performance[q])}</TableCell>)}
       <TableCell className="whitespace-nowrap">{moneyOrDash(t?.nonRecurring)}</TableCell>
       <TableCell className="whitespace-nowrap">{moneyOrDash(t?.payrollBonus)}</TableCell>
-      <TableCell className="whitespace-nowrap">{money(t?.total ?? 0)}</TableCell>
       <TableCell className="whitespace-nowrap">{money(t?.referenceSalary ?? 0)}</TableCell>
-      <TableCell className="whitespace-nowrap text-primary">{pctOrDash(t?.percent ?? null)}</TableCell>
     </>
   );
   const yearExportFields = (periodic: Record<number, number> | undefined, performance: Record<number, number> | undefined,
@@ -601,13 +601,13 @@ export const PerformanceBonuses = () => {
     const q = quarterNumber;
     return [
       ...REPORT_COLUMNS.slice(0, at),
+      { headerAr: `إجمالي المكافآت (شامل الربع ${QUARTERS_AR[q - 1] ?? q})`, headerEn: `Total bonuses (incl. Q${q})`, key: 'year_total' },
+      { headerAr: 'النسبة للراتب %', headerEn: '% of salary', key: 'salary_percent' },
       ...periodicNumbers.map(n => ({ headerAr: `مكافأة دورية ${n}`, headerEn: `Periodic bonus ${n}`, key: `periodic_${n}` })),
       ...otherQuarters.map(o => ({ headerAr: `تقييم الربع ${QUARTERS_AR[o - 1] ?? o}`, headerEn: `Evaluation Q${o}`, key: `evaluation_q${o}` })),
       { headerAr: 'مكافآت غير دورية', headerEn: 'Non-recurring', key: 'non_recurring' },
       { headerAr: 'مكافآت الرواتب الشهرية', headerEn: 'Monthly payroll bonuses', key: 'payroll_bonus' },
-      { headerAr: `إجمالي المكافآت (شامل الربع ${QUARTERS_AR[q - 1] ?? q})`, headerEn: `Total bonuses (incl. Q${q})`, key: 'year_total' },
       { headerAr: 'الراتب المنسوب إليه', headerEn: 'Reference salary', key: 'reference_salary' },
-      { headerAr: 'النسبة للراتب %', headerEn: '% of salary', key: 'salary_percent' },
       ...REPORT_COLUMNS.slice(at),
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -632,7 +632,7 @@ export const PerformanceBonuses = () => {
       icon: Wallet, color: 'text-green-600', bg: 'bg-green-100',
     },
     {
-      label: ar ? `إجمالي مكافآت ${year} (بدون العيديات)` : `${year} total bonuses (excl. Eid)`,
+      label: ar ? `إجمالي مكافآت ${year}` : `${year} total bonuses`,
       value: statementReady ? money(yearTotals.total) + (ar ? ' ج.م' : ' EGP') : pendingText,
       sub: statementReady && yearTotals.percent !== null ? `${yearTotals.percent.toFixed(2)}% ${ar ? 'من الراتب المنسوب إليه' : 'of reference salary'}` : undefined,
       icon: Award, color: 'text-primary', bg: 'bg-primary/10',
@@ -951,14 +951,14 @@ export const PerformanceBonuses = () => {
                     <div className="flex justify-between gap-3"><span className="text-muted-foreground">{ar ? 'الإجمالي' : 'Gross'}</span><span>{r.gross_salary.toLocaleString()}</span></div>
                     <div className="flex justify-between items-center gap-3"><span className="text-muted-foreground">{ar ? 'النسبة' : 'Rate'}</span>{rateInput(r)}</div>
                     <div className="flex justify-between gap-3 font-semibold"><span>{ar ? `مبلغ الربع ${quarterNameAr}` : `${quarter} amount`}</span><span>{r.amount.toLocaleString()}</span></div>
-                    {statementReady && items.map(([k, v]) => (
-                      <div key={k} className="flex justify-between gap-3"><span className="text-muted-foreground">{k}</span><span>{v}</span></div>
-                    ))}
                     <div className="flex justify-between gap-3 border-t pt-2 font-bold">
                       <span>{YL.total}</span>{statementReady
                         ? <span>{money(y?.total ?? 0)} · <span className="text-primary">{pctOrDash(y?.percent ?? null)}</span></span>
                         : <span className="text-muted-foreground">{pendingText}</span>}
                     </div>
+                    {statementReady && items.map(([k, v]) => (
+                      <div key={k} className="flex justify-between gap-3"><span className="text-muted-foreground">{k}</span><span>{v}</span></div>
+                    ))}
                   </div>
                 );
               })}
@@ -976,7 +976,7 @@ export const PerformanceBonuses = () => {
                   <TableRow className="bg-muted">
                     <TableHead colSpan={8} className="text-center border-e">{ar ? 'بيانات الموظف' : 'Employee'}</TableHead>
                     <TableHead colSpan={5} className="text-center border-e">{ar ? `مكافأة الربع ${quarterNameAr} ${year}` : `${quarter} ${year} bonus`}</TableHead>
-                    <TableHead colSpan={yearColumnCount} className="text-center border-e">{ar ? `مكافآت سنة ${year} (بدون العيديات)` : `${year} bonuses (excl. Eid)`}</TableHead>
+                    <TableHead colSpan={yearColumnCount} className="text-center border-e">{ar ? `مكافآت سنة ${year}` : `${year} bonuses`}</TableHead>
                     <TableHead colSpan={4} className="text-center">{ar ? 'بيانات البنك' : 'Bank'}</TableHead>
                   </TableRow>
                   <TableRow className="bg-muted/50">
