@@ -11,6 +11,16 @@ export function q4VacationBonusPercentage(balance: BalanceAmounts): number {
   return Math.round((50 + 25 * share) * 100) / 100;
 }
 
+/** Q4 2026 service at 31 December; null requires a hire-date review, not assumed eligibility. */
+export function q4ServiceBonusPercentage(hireDate: string | null | undefined, balance: BalanceAmounts): number | null {
+  if (!hireDate || !/^\d{4}-\d{2}-\d{2}$/.test(hireDate)) return null;
+  const parsed = new Date(`${hireDate}T00:00:00Z`);
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== hireDate) return null;
+  if (hireDate > '2026-09-30') return 0;
+  if (hireDate > '2026-06-30') return 25;
+  return q4VacationBonusPercentage(balance);
+}
+
 /** Pending quantities are separate from approved usage and never reserve balances. */
 export function pendingBalanceAmounts(
   leaves: readonly { leaveType: string; status: string; days: number }[],
