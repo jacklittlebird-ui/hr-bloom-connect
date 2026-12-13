@@ -4,13 +4,13 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { usePortalEmployee } from '@/hooks/usePortalEmployee';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { rosterPeriod, currentRosterMonth, rosterCode, rosterTotals, expandRange, type DayFlags } from '@/lib/roster';
+import { rosterPeriod, currentRosterMonth, rosterCode, rosterTotals, expandRange, isBalanceLeave, ROSTER_CODES, type DayFlags } from '@/lib/roster';
 import { cn } from '@/lib/utils';
 import { fetchRosterWorkDays } from '@/lib/fetchRosterAttendance';
 
 const cairoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
 const codeClass: Record<string, string> = {
-  W: 'bg-primary/15 text-primary', H: 'bg-warning/15 text-warning', M: 'bg-accent text-accent-foreground', P: 'bg-destructive text-destructive-foreground', X: 'bg-destructive/15 text-destructive',
+  W: 'bg-primary/15 text-primary', H: 'bg-warning/15 text-warning', HB: 'bg-warning text-warning-foreground', M: 'bg-accent text-accent-foreground', P: 'bg-destructive text-destructive-foreground', X: 'bg-destructive/15 text-destructive',
 };
 
 /** Employee's own roster only — every query is filtered by the signed-in employee's id. */
@@ -35,13 +35,13 @@ export const PortalRoster = () => {
       const set = (d: string, k: keyof DayFlags) => { (map[d] ||= {})[k] = true; };
       const [att, lv, ms, penalties] = await Promise.all([
         fetchRosterWorkDays([empId], period.start, period.end),
-        supabase.from('leave_requests').select('start_date,end_date,status').eq('employee_id', empId).lte('start_date', period.end).gte('end_date', period.start).neq('status', 'rejected'),
+        supabase.from('leave_requests').select('start_date,end_date,status,reason').eq('employee_id', empId).lte('start_date', period.end).gte('end_date', period.start).neq('status', 'rejected'),
         supabase.from('missions').select('date,start_date,end_date,status').eq('employee_id', empId).neq('status', 'rejected'),
         // Employees see only approved violations, matching their violations page.
         supabase.from('violations').select('date,status').eq('employee_id', empId).eq('type', 'absence').eq('status', 'approved').gte('date', period.start).lte('date', period.end),
       ]);
       att.get(empId)?.forEach(day => set(day, 'attended'));
-      (lv.data || []).forEach((r: any) => expandRange(r.start_date, r.end_date, period.start, period.end).forEach(d => set(d, 'leave')));
+      (lv.data || []).forEach((r: any) => expandRange(r.start_date, r.end_date, period.start, period.end).forEach(d => set(d, isBalanceLeave(r.reason) ? 'balanceLeave' : 'leave')));
       (ms.data || []).forEach((r: any) => {
         const from = r.start_date || r.date; if (!from) return;
         expandRange(from, r.end_date || r.date, period.start, period.end).forEach(d => set(d, 'mission'));
@@ -65,12 +65,12 @@ export const PortalRoster = () => {
         <Input type="month" value={month} onChange={e => e.target.value && setMonth(e.target.value)} className="w-44" />
       </div>
       <p className="text-sm text-muted-foreground">{fmt(period.start)} — {fmt(period.end)}</p>
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        {(['W', 'H', 'M', 'P', 'X'] as const).map(k => (
+      <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
+        {ROSTER_CODES.map(k => (
           <Card key={k}><CardContent className="p-4 text-center">
             <p className={cn('text-xl font-bold rounded-md', codeClass[k])}>{k}</p>
             <p className="text-2xl font-bold mt-1">{totals[k]}</p>
-            <p className="text-xs text-muted-foreground">{ar ? { W: 'حضور', H: 'إجازة', M: 'مأمورية', P: 'مخالفة غياب', X: 'لا شيء' }[k] : { W: 'Worked', H: 'Leave', M: 'Mission', P: 'Absence penalty', X: 'None' }[k]}</p>
+            <p className="text-xs text-muted-foreground">{ar ? { W: 'حضور', H: 'إجازة', HB: 'إجازة من الرصيد', M: 'مأمورية', P: 'مخالفة غياب', X: 'لا شيء' }[k] : { W: 'Worked', H: 'Leave', HB: 'Balance leave', M: 'Mission', P: 'Absence penalty', X: 'None' }[k]}</p>
           </CardContent></Card>
         ))}
       </div>

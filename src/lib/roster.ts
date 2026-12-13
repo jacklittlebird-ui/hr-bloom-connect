@@ -1,6 +1,12 @@
 import { getCairoDateString } from './cairoDate';
 
-export type RosterCode = 'W' | 'H' | 'M' | 'P' | 'X' | '';
+export type RosterCode = 'W' | 'H' | 'HB' | 'M' | 'P' | 'X' | '';
+
+/** Display order of roster codes in legends, totals and exports. */
+export const ROSTER_CODES = ['W', 'H', 'HB', 'M', 'P', 'X'] as const;
+
+/** A leave whose note is `***` was booked from the balance to complete the month; rosters show it as HB. */
+export const isBalanceLeave = (reason: string | null | undefined): boolean => (reason || '').trim() === '***';
 
 export interface RosterAttendanceRecord {
   id: string;
@@ -78,20 +84,21 @@ export function currentRosterMonth(today: string): string {
   return dt.toISOString().slice(0, 7);
 }
 
-export interface DayFlags { attended?: boolean; leave?: boolean; mission?: boolean; penalty?: boolean }
+export interface DayFlags { attended?: boolean; leave?: boolean; balanceLeave?: boolean; mission?: boolean; penalty?: boolean }
 
-/** Priority: W, then M, then H, then P for unauthorized-absence penalties, otherwise X. Future days stay empty. */
+/** Priority: W, then M, then H (HB when only a balance leave covers the day), then P for unauthorized-absence penalties, otherwise X. Future days stay empty. */
 export function rosterCode(flags: DayFlags | undefined, day: string, today: string): RosterCode {
   if (flags?.attended) return 'W';
   if (flags?.mission) return 'M';
   if (flags?.leave) return 'H';
+  if (flags?.balanceLeave) return 'HB';
   if (day > today) return '';
   if (flags?.penalty) return 'P';
   return 'X';
 }
 
 export function rosterTotals(codes: RosterCode[]) {
-  const t = { W: 0, H: 0, M: 0, P: 0, X: 0 };
+  const t = { W: 0, H: 0, HB: 0, M: 0, P: 0, X: 0 };
   for (const c of codes) if (c) t[c]++;
   return t;
 }

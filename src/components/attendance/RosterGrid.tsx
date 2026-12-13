@@ -7,7 +7,7 @@ import { Employee } from '@/types/employee';
 import { fetchAllPages } from '@/lib/fetchAllPages';
 import { getCairoDateString } from '@/lib/cairoDate';
 import { fetchRosterWorkDays } from '@/lib/fetchRosterAttendance';
-import { compareRoster, rosterPeriod, calendarMonthPeriod, rosterCode, rosterTotals, currentRosterMonth, expandRange, RosterCode, DayFlags } from '@/lib/roster';
+import { compareRoster, rosterPeriod, calendarMonthPeriod, rosterCode, rosterTotals, currentRosterMonth, expandRange, isBalanceLeave, ROSTER_CODES, RosterCode, DayFlags } from '@/lib/roster';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -26,6 +26,7 @@ interface Props {
 const CODE_CLASS: Record<string, string> = {
   W: 'bg-primary/15 text-primary',
   H: 'bg-warning/20 text-warning-foreground',
+  HB: 'bg-warning text-warning-foreground',
   M: 'bg-accent text-accent-foreground',
   P: 'bg-destructive text-destructive-foreground',
   X: 'bg-destructive/15 text-destructive',
@@ -65,12 +66,12 @@ export function RosterGrid({ employees, stations }: Props) {
         for (const part of chunk(ids, 200)) {
           const [att, lv, ms, penalties] = await Promise.all([
             fetchRosterWorkDays(part, period.start, period.end),
-            fetchAllPages<any>((f, t) => supabase.from('leave_requests').select('id,employee_id,start_date,end_date,status').in('employee_id', part).lte('start_date', period.end).gte('end_date', period.start).neq('status', 'rejected').order('id').range(f, t)),
+            fetchAllPages<any>((f, t) => supabase.from('leave_requests').select('id,employee_id,start_date,end_date,status,reason').in('employee_id', part).lte('start_date', period.end).gte('end_date', period.start).neq('status', 'rejected').order('id').range(f, t)),
             fetchAllPages<any>((f, t) => supabase.from('missions').select('id,employee_id,date,start_date,end_date,status').in('employee_id', part).neq('status', 'rejected').order('id').range(f, t)),
             fetchAllPages<any>((f, t) => supabase.from('violations').select('id,employee_id,date,status').in('employee_id', part).eq('type', 'absence').neq('status', 'rejected').gte('date', period.start).lte('date', period.end).order('id').range(f, t)),
           ]);
           att.forEach((days, employee) => days.forEach(day => set(employee, day, 'attended')));
-          lv.forEach(r => expandRange(r.start_date, r.end_date, period.start, period.end).forEach(d => set(r.employee_id, d, 'leave')));
+          lv.forEach(r => expandRange(r.start_date, r.end_date, period.start, period.end).forEach(d => set(r.employee_id, d, isBalanceLeave(r.reason) ? 'balanceLeave' : 'leave')));
           ms.forEach(r => {
             const from = r.start_date || r.date; if (!from) return;
             expandRange(from, r.end_date || r.date, period.start, period.end).forEach(d => set(r.employee_id, d, 'mission'));
@@ -116,7 +117,7 @@ export function RosterGrid({ employees, stations }: Props) {
   }, [scoped, depts_, search, flags, period, today, allowanceIds]);
 
   const dayTotals = useMemo(() => period.days.map((_, i) => rosterTotals(rows.map(r => r.codes[i]))), [rows, period]);
-  const grand = useMemo(() => rows.reduce((a, r) => ({ W: a.W + r.totals.W, H: a.H + r.totals.H, M: a.M + r.totals.M, P: a.P + r.totals.P, X: a.X + r.totals.X }), { W: 0, H: 0, M: 0, P: 0, X: 0 }), [rows]);
+  const grand = useMemo(() => rows.reduce((a, r) => ({ W: a.W + r.totals.W, H: a.H + r.totals.H, HB: a.HB + r.totals.HB, M: a.M + r.totals.M, P: a.P + r.totals.P, X: a.X + r.totals.X }), { W: 0, H: 0, HB: 0, M: 0, P: 0, X: 0 }), [rows]);
 
   const months = useMemo(() => {
     const base = currentRosterMonth(today);
@@ -128,9 +129,9 @@ export function RosterGrid({ employees, stations }: Props) {
   const name = (e: Employee) => (ar ? e.nameAr : e.nameEn) || e.nameAr || e.nameEn;
 
   const exportExcel = () => {
-    const header = [ar ? 'الكود' : 'Code', ar ? 'الاسم' : 'Name', ar ? 'المسمى' : 'Title', ...period.days.map(d => `${dd(d)}/${d.slice(5, 7)}`), 'W', 'H', 'M', 'P', 'X'];
-    const data = rows.map(r => [r.e.employeeId, name(r.e), r.e.jobTitleAr || r.e.jobTitle, ...r.codes, r.totals.W, r.totals.H, r.totals.M, r.totals.P, r.totals.X]);
-    const ws = XLSX.utils.aoa_to_sheet([header, ...data, ['', ar ? 'المجموع' : 'Total', '', ...dayTotals.map(t => `W${t.W} H${t.H} M${t.M} P${t.P} X${t.X}`), grand.W, grand.H, grand.M, grand.P, grand.X]]);
+    const header = [ar ? 'الكود' : 'Code', ar ? 'الاسم' : 'Name', ar ? 'المسمى' : 'Title', ...period.days.map(d => `${dd(d)}/${d.slice(5, 7)}`), ...ROSTER_CODES];
+    const data = rows.map(r => [r.e.employeeId, name(r.e), r.e.jobTitleAr || r.e.jobTitle, ...r.codes, ...ROSTER_CODES.map(c => r.totals[c])]);
+    const ws = XLSX.utils.aoa_to_sheet([header, ...data, ['', ar ? 'المجموع' : 'Total', '', ...dayTotals.map(t => ROSTER_CODES.map(c => `${c}${t[c]}`).join(' ')), ...ROSTER_CODES.map(c => grand[c])]]);
     if (isRTL) ws['!views'] = [{ RTL: true } as any];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Roster');
@@ -184,10 +185,10 @@ export function RosterGrid({ employees, stations }: Props) {
           <Button variant="outline" className="gap-2" onClick={() => window.print()} disabled={loading || loadError}><Printer className="h-4 w-4" />{ar ? 'طباعة' : 'Print'}</Button>
         </div>
         <div className="flex flex-wrap gap-3 text-xs pt-2">
-          {(['W', 'H', 'M', 'P', 'X'] as const).map(c => (
+          {ROSTER_CODES.map(c => (
             <span key={c} className="flex items-center gap-1">
-              <span className={cn('inline-flex w-6 h-6 items-center justify-center rounded font-bold', CODE_CLASS[c])}>{c}</span>
-              {{ W: ar ? 'حضور' : 'Worked', H: ar ? 'إجازة' : 'Leave', M: ar ? 'مأمورية' : 'Mission', P: ar ? 'مخالفة غياب' : 'Absence penalty', X: ar ? 'لا شيء' : 'None' }[c]}: <b>{grand[c]}</b>
+              <span className={cn('inline-flex min-w-6 h-6 px-1 items-center justify-center rounded font-bold', CODE_CLASS[c])}>{c}</span>
+              {{ W: ar ? 'حضور' : 'Worked', H: ar ? 'إجازة' : 'Leave', HB: ar ? 'إجازة من الرصيد' : 'Balance leave', M: ar ? 'مأمورية' : 'Mission', P: ar ? 'مخالفة غياب' : 'Absence penalty', X: ar ? 'لا شيء' : 'None' }[c]}: <b>{grand[c]}</b>
             </span>
           ))}
         </div>
@@ -207,7 +208,7 @@ export function RosterGrid({ employees, stations }: Props) {
                   <th className="p-1 border sticky start-0 bg-muted min-w-[70px]">{ar ? 'الكود' : 'Code'}</th>
                   <th className="p-1 border min-w-[160px]">{ar ? 'الاسم' : 'Name'}</th>
                   {period.days.map(d => <th key={d} className="p-1 border w-7">{dd(d)}</th>)}
-                  {(['W', 'H', 'M', 'P', 'X'] as const).map(c => <th key={c} className="p-1 border w-8">{c}</th>)}
+                  {ROSTER_CODES.map(c => <th key={c} className="p-1 border w-8">{c}</th>)}
                 </tr>
               </thead>
               <tbody>
@@ -216,17 +217,17 @@ export function RosterGrid({ employees, stations }: Props) {
                     <td className="p-1 border sticky start-0 bg-background">{r.e.employeeId}</td>
                     <td className="p-1 border whitespace-pre-wrap break-words">{name(r.e)}</td>
                     {r.codes.map((c, i) => <td key={i} className={cn('p-1 border text-center font-bold', c && CODE_CLASS[c])}>{c}</td>)}
-                    {(['W', 'H', 'M', 'P', 'X'] as const).map(c => <td key={c} className="p-1 border text-center font-bold">{r.totals[c]}</td>)}
+                    {ROSTER_CODES.map(c => <td key={c} className="p-1 border text-center font-bold">{r.totals[c]}</td>)}
                   </tr>
                 ))}
               </tbody>
               <tfoot className="bg-muted font-bold">
-                {(['W', 'H', 'M', 'P', 'X'] as const).map(c => (
+                {ROSTER_CODES.map(c => (
                   <tr key={c}>
                     <td className="p-1 border sticky start-0 bg-muted">{c}</td>
                     <td className="p-1 border">{ar ? 'المجموع' : 'Total'}</td>
                     {dayTotals.map((t, i) => <td key={i} className="p-1 border text-center">{t[c]}</td>)}
-                    <td colSpan={5} className="p-1 border text-center">{grand[c]}</td>
+                    <td colSpan={ROSTER_CODES.length} className="p-1 border text-center">{grand[c]}</td>
                   </tr>
                 ))}
               </tfoot>

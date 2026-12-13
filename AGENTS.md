@@ -1,6 +1,6 @@
 # Project rules
 - Employee leave-history balance triplets use `employeeLeaveBalances` for display only; keep each entitlement separate and add approved overtime only to annual total so viewing a profile never mutates balances.
-- Q4 2026 bonus verification applies `q4ServiceBonusPercentage` to the hire date at year-end before `q4VacationBonusPercentage` on the displayed annual balance; missing dates require review and only the full-service tier gets unused-entitlement points, keeping saved percentages and statement estimates consistent without category/attendance weighting.
+- Q4 2026 bonus uses `q4ServiceBonusPercentage` (hire date at year-end) before `q4VacationBonusPercentage`; only the full-service tier gets unused-leave points, so saved percentages match statement estimates.
 - Roster W dates are derived through `rosterWorkDays` and paginated `fetchRosterWorkDays` across all roster views and allowance counts; boundary shifts use Cairo dates and genuine completed sessions, without inserting attendance rows or rewriting saved payroll.
 - Monthly attendance day totals use `fetchMonthlyAttendance` and `monthlyWorkDays`, which reuse `rosterWorkDays`; boundary evidence changes unique day counts, not recorded sessions or period hours, so rosters and monthly counters agree on overnight re-entry.
 - Experimental BLE Central testing is lazy-mounted in Site Settings and owns its own GATT connection/listeners; it must remain isolated from attendance, auth, routing, and persisted data.
@@ -35,3 +35,5 @@
 
 - Logout awaits a time-capped `supabase.auth.signOut()` then `clearStoredAuthSession` before redirecting; the preview editor holds a second session copy, so clearing `localStorage` alone signs back in.
 - The evaluation-bonus tab shows the statement's yearly items via `withLiveQuarter` on the shared `annual-bonus-statement` query; the on-screen quarter amount replaces the statement's, so rate edits update total and % live without double counting.
+
+- Roster HB comes from `isBalanceLeave` (leave note `***`) and `ROSTER_CODES` in `roster.ts`; they are ordinary approved leaves.

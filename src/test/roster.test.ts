@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { rosterPeriod, rosterCode, rosterTotals, currentRosterMonth, expandRange, compareRoster } from '@/lib/roster';
+import { rosterPeriod, rosterCode, rosterTotals, currentRosterMonth, expandRange, compareRoster, isBalanceLeave } from '@/lib/roster';
 
 describe('roster period', () => {
   it('runs from the 26th of last month to the 25th of this month', () => {
@@ -41,7 +41,18 @@ describe('roster codes', () => {
     expect(rosterCode({ penalty: true }, '2026-10-21', today)).toBe('');
   });
   it('counts each code', () => {
-    expect(rosterTotals(['W', 'W', 'H', 'M', 'P', 'X', ''])).toEqual({ W: 2, H: 1, M: 1, P: 1, X: 1 });
+    expect(rosterTotals(['W', 'W', 'H', 'M', 'P', 'X', ''])).toEqual({ W: 2, H: 1, HB: 0, M: 1, P: 1, X: 1 });
+  });
+  it('shows a balance leave noted *** as HB, below attendance and mission and above the absence penalty', () => {
+    expect(isBalanceLeave('***')).toBe(true);
+    expect(isBalanceLeave(' *** ')).toBe(true);
+    expect(isBalanceLeave('ظروف خاصة')).toBe(false);
+    expect(isBalanceLeave(null)).toBe(false);
+    expect(rosterCode({ balanceLeave: true }, '2026-10-01', today)).toBe('HB');
+    expect(rosterCode({ balanceLeave: true, attended: true }, '2026-10-01', today)).toBe('W');
+    expect(rosterCode({ balanceLeave: true, mission: true }, '2026-10-01', today)).toBe('M');
+    expect(rosterCode({ balanceLeave: true, penalty: true }, '2026-10-01', today)).toBe('HB');
+    expect(rosterTotals(['HB', 'HB', 'H'])).toEqual({ W: 0, H: 1, HB: 2, M: 0, P: 0, X: 0 });
   });
   it('clips leave ranges to the period', () => {
     expect(expandRange('2026-09-24', '2026-09-27', '2026-09-26', '2026-10-25')).toEqual(['2026-09-26', '2026-09-27']);
