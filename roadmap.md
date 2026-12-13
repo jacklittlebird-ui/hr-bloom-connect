@@ -50,3 +50,5 @@
 - [x] Update employee history status cards to separate leave-day, permission-hour and overtime-day totals; 10 tests passed, signed-in emp0082 cards verified (17 approved leave days, 4 permission hours, 7 overtime days) including rejected totals and reload. Build OK; saved balances unchanged.
 
 - [x] Add pending days/hours to annual, casual, sick and permission balance cards in employee history and the employee portal; approved usage and remaining balances unchanged. 22 tests passed; signed-in employee history and reload checked; portal calculations tested, but an actual employee portal session and phone display were not checked.
+
+- [x] Fix logout that signed back in on reload inside the preview (session also held by the editor): sign-out is awaited and every stored copy cleared before redirect. 4 tests passed; the in-editor preview itself could not be exercised from the sandbox browser, awaiting user confirmation.

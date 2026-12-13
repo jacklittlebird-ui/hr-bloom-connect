@@ -4,6 +4,8 @@ import type { User, Session } from '@supabase/supabase-js';
 import { initSessionMonitor } from '@/lib/security';
 import { getRoleRedirectPath, normalizeLoginIdentifier } from '@/lib/auth';
 import { detectAndCorrectClockSkew } from '@/lib/clockSkew';
+import { clearStoredAuthSession, settleWithin } from '@/lib/authSessionCleanup';
+import { brokeredPreviewStorage } from '@/integrations/supabase/previewAuthStorage';
 
 // Errors that typically indicate the device clock is out of sync with the server.
 const isClockSkewAuthError = (msg?: string | null): boolean => {
@@ -499,30 +501,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [clearAuthState]);
 
   const logout = useCallback(async () => {
-    // 1) Clear Supabase session storage IMMEDIATELY so UI cannot stay logged in
-    //    even if the network call to /logout hangs (common on flaky mobile nets).
-    try {
-      Object.keys(localStorage).forEach((k) => {
-        if (k.startsWith('sb-') || k.includes('supabase.auth')) {
-          localStorage.removeItem(k);
-        }
-      });
-      Object.keys(sessionStorage).forEach((k) => {
-        if (k.startsWith('sb-') || k.includes('supabase.auth')) {
-          sessionStorage.removeItem(k);
-        }
-      });
-    } catch {}
-
-    // 2) Clear React auth state right away.
+    // 1) Clear React auth state right away so the UI leaves the signed-in screens.
     clearAuthState();
 
-    // 3) Fire server-side signOut WITHOUT awaiting — never block UI.
-    try {
-      void supabase.auth.signOut();
-    } catch (e) {
-      console.error('Logout error:', e);
-    }
+    // 2) End the session and WAIT for it (capped, so a flaky network cannot
+    //    hang the button). Reloading before this finishes left the session
+    //    alive wherever else it is stored, and the reload signed back in.
+    await settleWithin(supabase.auth.signOut(), 2000);
+
+    // 3) Remove any copy that survived (hung or failed sign-out) through the
+    //    same storage the auth client uses.
+    await settleWithin(
+      clearStoredAuthSession(brokeredPreviewStorage(), [
+        typeof localStorage !== 'undefined' ? localStorage : undefined,
+        typeof sessionStorage !== 'undefined' ? sessionStorage : undefined,
+      ]),
+      1000,
+    );
 
     // 4) Hard redirect guarantees React tree teardown on every browser
     //    (including PWAs / in-app webviews).
