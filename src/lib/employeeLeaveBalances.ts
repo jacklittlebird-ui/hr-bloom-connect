@@ -4,6 +4,13 @@ export interface BalanceAmounts {
   remaining: number;
 }
 
+/** Q4 2026: uniform 50% base plus up to 25 points of unused annual entitlement. */
+export function q4VacationBonusPercentage(balance: BalanceAmounts): number {
+  const share = balance.total > 0
+    ? Math.min(1, Math.max(0, balance.remaining / balance.total)) : 0;
+  return Math.round((50 + 25 * share) * 100) / 100;
+}
+
 /** Pending quantities are separate from approved usage and never reserve balances. */
 export function pendingBalanceAmounts(
   leaves: readonly { leaveType: string; status: string; days: number }[],
