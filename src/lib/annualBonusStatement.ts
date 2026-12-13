@@ -172,6 +172,35 @@ export function statementTotals(rows: StatementRow[]): StatementTotals {
   return t;
 }
 
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * The statement row of one employee with one evaluation quarter replaced by the amount
+ * currently shown on the evaluation-bonus screen, so the yearly total and % of salary
+ * follow an edited rate without counting that quarter twice.
+ */
+export function withLiveQuarter(
+  row: StatementRow | undefined, employeeId: string, quarter: number, liveAmount: number,
+  fallbackReference: number | null = null,
+): StatementRow {
+  const base: StatementRow = row ?? {
+    employeeId, periodic: {}, performance: {}, nonRecurring: 0, payrollBonus: 0, total: 0,
+    profileGross: null, rosterAllowance: 0, referenceSalary: null, percent: null,
+    stationId: null, departmentId: null,
+  };
+  const performance = { ...base.performance };
+  if (num(liveAmount)) performance[quarter] = num(liveAmount); else delete performance[quarter];
+  const total = round2(Object.values(base.periodic).reduce((s, a) => s + a, 0)
+    + Object.values(performance).reduce((s, a) => s + a, 0) + base.nonRecurring + base.payrollBonus);
+  const fallback = num(fallbackReference) > 0 ? num(fallbackReference) : null;
+  const referenceSalary = base.referenceSalary ?? fallback;
+  return {
+    ...base, performance, total, referenceSalary,
+    profileGross: base.profileGross ?? fallback,
+    percent: referenceSalary && referenceSalary > 0 ? (total / referenceSalary) * 100 : null,
+  };
+}
+
 export interface StatementEmployee {
   id: string; employee_code: string | null; name_ar: string | null; name_en: string | null;
   station_id: string | null; department_id: string | null; job_title_ar: string | null; job_title_en: string | null;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calcFullGross, calcNet } from '@/lib/salaryCalculations';
-import { buildAnnualBonusStatement, statementTotals, type StatementSources } from '@/lib/annualBonusStatement';
+import { buildAnnualBonusStatement, statementTotals, withLiveQuarter, type StatementSources } from '@/lib/annualBonusStatement';
 
 const base = (): StatementSources => ({
   periodic: [{ employee_id: 'a', bonus_number: 1, amount: 3000 }],
@@ -120,4 +120,41 @@ describe('annual bonus statement', () => {
     expect(r.percent).toBeCloseTo(15750 / 13906 * 100);
   });
 
+});
+
+describe('evaluation quarter edited live on the evaluation-bonus screen', () => {
+  const src = (): StatementSources => ({
+    ...base(),
+    performance: [{ employee_id: 'a', quarter: 'Q3', amount: 7000 }, { employee_id: 'a', quarter: 'Q4', amount: 5000 }],
+    profileSalaries: { a: { gross: 10000, rosterAllowance: 0, isSharm: false } },
+  });
+
+  it('changing the quarter rate changes the yearly total and the % of salary', () => {
+    const row = buildAnnualBonusStatement(src()).rows[0];
+    expect(row.total).toBe(17000);
+    // 50% of 10,000 -> 60% of 10,000
+    const live = withLiveQuarter(row, 'a', 4, 6000);
+    expect(live.performance[4]).toBe(6000);
+    expect(live.total).toBe(18000);
+    expect(live.percent).toBeCloseTo(180, 5);
+  });
+
+  it('counts the shown quarter once, not saved amount plus live amount', () => {
+    const row = buildAnnualBonusStatement(src()).rows[0];
+    expect(withLiveQuarter(row, 'a', 4, 5000).total).toBe(row.total);
+    expect(withLiveQuarter(row, 'a', 4, 0).total).toBe(12000);
+  });
+
+  it('an employee with no other bonus still gets a total against the screen salary', () => {
+    const live = withLiveQuarter(undefined, 'z', 4, 2500, 10000);
+    expect(live.total).toBe(2500);
+    expect(live.percent).toBeCloseTo(25, 5);
+  });
+
+  it('totals follow the live rows', () => {
+    const row = buildAnnualBonusStatement(src()).rows[0];
+    const t = statementTotals([withLiveQuarter(row, 'a', 4, 6000), withLiveQuarter(undefined, 'z', 4, 2000, 10000)]);
+    expect(t.total).toBe(20000);
+    expect(t.percent).toBeCloseTo(100, 5);
+  });
 });
