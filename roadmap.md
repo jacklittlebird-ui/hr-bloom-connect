@@ -60,3 +60,4 @@
 - [x] Fix logout that signed back in on reload inside the preview (session also held by the editor): sign-out is awaited and every stored copy cleared before redirect. 4 tests passed; the in-editor preview itself could not be exercised from the sandbox browser, awaiting user confirmation.
 
 - [x] Evaluation-bonus tab opens on the current quarter and shows the annual statement yearly items with live total and % of salary; 14 tests passed; test-admin browser check on Q4 2026: emp1032 rate +10 points moved total 21,643.29 → 22,653.29 and 214.29% → 224.29%, then restored. Phone cards and exports not exercised.
+- الغردقة: الموظفون الثمانية المعيّنون من فبراير — الرصيد أصبح 8 سنوي و7 عارضة؛ استهلاك الباقي ينتظر قرار المالك (سقف 26 ممتلئ).
