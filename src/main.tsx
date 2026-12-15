@@ -1,5 +1,13 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
+import "@fontsource/baloo-bhaijaan-2/400.css";
+import "@fontsource/baloo-bhaijaan-2/500.css";
+import "@fontsource/baloo-bhaijaan-2/600.css";
+import "@fontsource/baloo-bhaijaan-2/700.css";
+import "@fontsource/montserrat/800.css";
+import "@fontsource/montserrat/900.css";
+import "@fontsource/montserrat/900-italic.css";
+import "@fontsource/archivo-black/400.css";
 import "./index.css";
 import { applyThemeSettings } from "./lib/themeUtils";
 import { applyStoredClockOffset, detectAndCorrectClockSkew } from "./lib/clockSkew";
