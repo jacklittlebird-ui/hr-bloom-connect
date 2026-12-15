@@ -99,6 +99,11 @@ export const PortalBonuses = () => {
         <h2 className="text-lg font-semibold">{isAr ? 'مكافآت وبدل إجازات سنوية وعطلات رسمية' : 'Bonuses & Annual/Official Holiday Allowance'}</h2>
       </div>
 
+      <div dir="rtl" className="space-y-3 rounded-lg border bg-muted/30 p-4 text-right text-sm leading-relaxed whitespace-pre-wrap break-words">
+        <p>يمثل المبلغ الموضح بهذا البند مقابلاً تعويضياً دورياً تصرفه الشركة للعامل، نظير ما قد تقتضيه طبيعة وظروف العمل من ساعات عمل إضافية او فى حال العمل الاستثنائى خلال العطلات والأعياد والمناسبات الرسمية، وما يرتبط بذلك من أعباء ومتطلبات وظيفية، وذلك وفقاً للقواعد والضوابط المعمول بها بالشركة.</p>
+        <p>كما يؤخذ هذا المقابل في الاعتبار عند تسوية المستحقات المالية المتعلقة بأرصدة الإجازات السنوية غير المستنفدة، وذلك في حدود ما تجيزه أحكام قانون العمل واللوائح المنظمة</p>
+      </div>
+
       {records.length === 0 ? (
         <div className="text-center py-8 text-muted-foreground">
           {isAr ? 'لا توجد سجلات مكافآت' : 'No bonus records'}
