@@ -60,4 +60,4 @@
 - [x] Fix logout that signed back in on reload inside the preview (session also held by the editor): sign-out is awaited and every stored copy cleared before redirect. 4 tests passed; the in-editor preview itself could not be exercised from the sandbox browser, awaiting user confirmation.
 
 - [x] Evaluation-bonus tab opens on the current quarter and shows the annual statement yearly items with live total and % of salary; 14 tests passed; test-admin browser check on Q4 2026: emp1032 rate +10 points moved total 21,643.29 → 22,653.29 and 214.29% → 224.29%, then restored. Phone cards and exports not exercised.
-- [x] الغردقة: الموظفون الثمانية المعيّنون من فبراير 2026 أو بعده — الرصيد أصبح 8 سنوي و7 عارضة؛ قرر المالك إبقاء سقف 26 يومًا كما هو، فلم تُسجَّل أي إجازة إضافية ويبقى الرصيد غير المستهلك ظاهرًا.
+- [x] الغردقة: الموظفون الثمانية المعيّنون من فبراير 2026 أو بعده — الرصيد 8 سنوي و7 عارضة، واستهلاك النوعين مع بقاء سقف 26 يومًا. سُجّلت 4 أيام عارضة `***` لـemp1797 في 4–7 مارس 2026؛ تحقق الحفظ والرصيد وعدم التداخل، ومارس 9 أيام مغطاة. يتبقى 14 سنويًا و46 عارضة لسبعة موظفين بلا خانات مطابقة تحت السقف؛ لم تتغير الرواتب أو المكافآت ولم يُفحص العرض.
