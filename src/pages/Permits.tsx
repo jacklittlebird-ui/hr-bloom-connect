@@ -183,7 +183,7 @@ const Permits = () => {
   useEffect(() => { fetchAll(); }, [fetchAll]);
 
   const employeeById = useMemo(() => new Map(employees.map(e => [e.id, e])), [employees]);
-  const activeEmployees = useMemo(() => employees.filter(e => e.status === 'active'), [employees]);
+  const eligibleEmployees = useMemo(() => employees.filter(e => isPermitEmployeeEligible(e.status)), [employees]);
   const printLists = useMemo(() => SECTIONS.flatMap(section => section.lists.map(list => ({
     key: list.key,
     label: `${section.ar} - ${list.ar}`,
@@ -282,7 +282,7 @@ const Permits = () => {
           <TabsContent value="permit_forms">
             <TemporaryPermitForms
               printLists={printLists}
-              employees={activeEmployees}
+              employees={eligibleEmployees}
               employeeById={employeeById}
               airportsIssueIds={entries.filter(e => e.list_key === 'security_airports_issue').map(e => e.employee_id)}
               airportsRenewIds={entries.filter(e => e.list_key === 'security_airports_renew').map(e => e.employee_id)}
@@ -290,7 +290,7 @@ const Permits = () => {
             <div className="mt-4">
               <DataUpdateOverprintForm
                 printLists={printLists}
-                employees={activeEmployees}
+                employees={eligibleEmployees}
                 employeeById={employeeById}
                 airportsIssueIds={entries.filter(e => e.list_key === 'security_airports_issue').map(e => e.employee_id)}
                 airportsRenewIds={entries.filter(e => e.list_key === 'security_airports_renew').map(e => e.employee_id)}
