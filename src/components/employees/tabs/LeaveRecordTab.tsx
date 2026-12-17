@@ -7,9 +7,19 @@ import { calculateLeaveDays, isValidMarriageLeave, MARRIAGE_LEAVE_NOTICE_AR, MAR
 import { useLanguage } from '@/contexts/LanguageContext';
 import { Employee } from '@/types/employee';
 import { cn, formatDate } from '@/lib/utils';
-import { CalendarDays, Clock, PlusCircle, Loader2, Pencil, Palmtree, HeartPulse, Umbrella } from 'lucide-react';
+import { CalendarDays, Clock, PlusCircle, Loader2, Pencil, Trash2, Palmtree, HeartPulse, Umbrella } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -68,6 +78,39 @@ const StatusBadge = ({ status }: { status: RecordStatus }) => {
     <span className={cn('px-3 py-1 rounded-md text-xs font-semibold border', config.bg, config.text, config.border)}>
       {language === 'ar' ? config.labelAr : config.label}
     </span>
+  );
+};
+
+const DeleteConfirmDialog = ({
+  open, deleting, title, description, onClose, onConfirm,
+}: {
+  open: boolean;
+  deleting: boolean;
+  title: string;
+  description: string;
+  onClose: () => void;
+  onConfirm: () => void;
+}) => {
+  const { isRTL, language } = useLanguage();
+  return (
+    <AlertDialog open={open} onOpenChange={(o) => !o && !deleting && onClose()}>
+      <AlertDialogContent dir={isRTL ? 'rtl' : 'ltr'}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={deleting}>{language === 'ar' ? 'إلغاء' : 'Cancel'}</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={(e) => { e.preventDefault(); onConfirm(); }}
+            disabled={deleting}
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+          >
+            {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : (language === 'ar' ? 'حذف' : 'Delete')}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 };
 
@@ -351,6 +394,8 @@ const LeavesContent = ({ leaves, employeeId, onRefresh }: {
   const { t, isRTL, language } = useLanguage();
   const [editData, setEditData] = useState<LeaveRecord | null>(null);
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<LeaveRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [leaveTypeFilter, setLeaveTypeFilter] = useState('all');
   const [filterOpen, setFilterOpen] = useState(false);
   const visibleLeaves = useMemo(() => leaves.filter(r => leaveTypeFilter === 'all' || r.leaveType === leaveTypeFilter), [leaves, leaveTypeFilter]);
@@ -381,6 +426,21 @@ const LeavesContent = ({ leaves, employeeId, onRefresh }: {
       onRefresh();
     }
     setSaving(false);
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const { error } = await supabase.from('leave_requests').delete().eq('id', deleteTarget.id);
+    if (error) {
+      toast.error(language === 'ar' ? 'فشل الحذف' : 'Delete failed');
+    } else {
+      await recalcLeaveBalances(employeeId);
+      toast.success(language === 'ar' ? 'تم الحذف بنجاح' : 'Deleted successfully');
+      setDeleteTarget(null);
+      onRefresh();
+    }
+    setDeleting(false);
   };
 
   return (
@@ -420,7 +480,7 @@ const LeavesContent = ({ leaves, employeeId, onRefresh }: {
               <th className={cn("px-4 py-3 text-sm font-semibold", isRTL ? "text-right" : "text-left")}>{t('leaveRecord.days')}</th>
               <th className={cn("px-4 py-3 text-sm font-semibold", isRTL ? "text-right" : "text-left")}>{t('leaveRecord.status')}</th>
               <th className={cn("px-4 py-3 text-sm font-semibold", isRTL ? "text-right" : "text-left")}>{t('leaveRecord.reason')}</th>
-              <th className="px-4 py-3 w-12"></th>
+              <th className="px-4 py-3 w-20"></th>
             </tr>
           </thead>
           <tbody>
@@ -438,9 +498,14 @@ const LeavesContent = ({ leaves, employeeId, onRefresh }: {
                     <td className="px-4 py-3"><StatusBadge status={record.status} /></td>
                     <td className="px-4 py-3 text-sm text-foreground">{record.reason}</td>
                     <td className="px-4 py-3">
-                      <Button variant="ghost" size="icon" className="h-7 w-7 text-primary" onClick={() => setEditData({ ...record })}>
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
+                      <div className="flex items-center gap-1">
+                        <Button variant="ghost" size="icon" className="h-7 w-7 text-primary" aria-label={language === 'ar' ? 'تعديل' : 'Edit'} onClick={() => setEditData({ ...record })}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" aria-label={language === 'ar' ? 'حذف' : 'Delete'} onClick={() => setDeleteTarget(record)}>
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -506,6 +571,17 @@ const LeavesContent = ({ leaves, employeeId, onRefresh }: {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <DeleteConfirmDialog
+        open={!!deleteTarget}
+        deleting={deleting}
+        title={language === 'ar' ? 'حذف الإجازة' : 'Delete Leave'}
+        description={language === 'ar'
+          ? `هل أنت متأكد من حذف الإجازة (${deleteTarget ? `${leaveTypeLabels[deleteTarget.leaveType]?.ar || deleteTarget.leaveType} — ${formatDate(deleteTarget.startDate)}` : ''})؟`
+          : `Are you sure you want to delete this leave (${deleteTarget ? `${leaveTypeLabels[deleteTarget.leaveType]?.en || deleteTarget.leaveType} — ${formatDate(deleteTarget.startDate)}` : ''})?`}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+      />
     </div>
   );
 };
@@ -520,6 +596,8 @@ const PermissionsContent = ({ permissions, summary, employeeId, onRefresh }: {
   const { t, isRTL, language } = useLanguage();
   const [editData, setEditData] = useState<PermissionRecord | null>(null);
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<PermissionRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const handleSave = async () => {
     if (!editData) return;
@@ -545,6 +623,21 @@ const PermissionsContent = ({ permissions, summary, employeeId, onRefresh }: {
     setSaving(false);
   };
 
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const { error } = await supabase.from('permission_requests').delete().eq('id', deleteTarget.id);
+    if (error) {
+      toast.error(language === 'ar' ? 'فشل الحذف' : 'Delete failed');
+    } else {
+      await recalcLeaveBalances(employeeId);
+      toast.success(language === 'ar' ? 'تم الحذف بنجاح' : 'Deleted successfully');
+      setDeleteTarget(null);
+      onRefresh();
+    }
+    setDeleting(false);
+  };
+
   return (
     <div className="space-y-5">
       <StatusSummaryCards
@@ -563,7 +656,7 @@ const PermissionsContent = ({ permissions, summary, employeeId, onRefresh }: {
               <th className={cn("px-4 py-3 text-sm font-semibold", isRTL ? "text-right" : "text-left")}>{t('leaveRecord.duration')}</th>
               <th className={cn("px-4 py-3 text-sm font-semibold", isRTL ? "text-right" : "text-left")}>{t('leaveRecord.status')}</th>
               <th className={cn("px-4 py-3 text-sm font-semibold", isRTL ? "text-right" : "text-left")}>{t('leaveRecord.reason')}</th>
-              <th className="px-4 py-3 w-12"></th>
+              <th className="px-4 py-3 w-20"></th>
             </tr>
           </thead>
           <tbody>
@@ -581,9 +674,14 @@ const PermissionsContent = ({ permissions, summary, employeeId, onRefresh }: {
                     <td className="px-4 py-3"><StatusBadge status={record.status} /></td>
                     <td className="px-4 py-3 text-sm text-foreground">{record.reason}</td>
                     <td className="px-4 py-3">
-                      <Button variant="ghost" size="icon" className="h-7 w-7 text-primary" onClick={() => setEditData({ ...record })}>
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
+                      <div className="flex items-center gap-1">
+                        <Button variant="ghost" size="icon" className="h-7 w-7 text-primary" aria-label={language === 'ar' ? 'تعديل' : 'Edit'} onClick={() => setEditData({ ...record })}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" aria-label={language === 'ar' ? 'حذف' : 'Delete'} onClick={() => setDeleteTarget(record)}>
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -651,6 +749,17 @@ const PermissionsContent = ({ permissions, summary, employeeId, onRefresh }: {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <DeleteConfirmDialog
+        open={!!deleteTarget}
+        deleting={deleting}
+        title={language === 'ar' ? 'حذف الإذن' : 'Delete Permission'}
+        description={language === 'ar'
+          ? `هل أنت متأكد من حذف الإذن (${deleteTarget ? `${permissionTypeLabels[deleteTarget.permissionType]?.ar || deleteTarget.permissionType} — ${formatDate(deleteTarget.date)}` : ''})؟`
+          : `Are you sure you want to delete this permission (${deleteTarget ? `${permissionTypeLabels[deleteTarget.permissionType]?.en || deleteTarget.permissionType} — ${formatDate(deleteTarget.date)}` : ''})?`}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+      />
     </div>
   );
 };
@@ -665,6 +774,8 @@ const OvertimeContent = ({ overtime, summary, employeeId, onRefresh }: {
   const { t, isRTL, language } = useLanguage();
   const [editData, setEditData] = useState<OvertimeRecord | null>(null);
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<OvertimeRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const handleSave = async () => {
     if (!editData) return;
@@ -684,6 +795,20 @@ const OvertimeContent = ({ overtime, summary, employeeId, onRefresh }: {
       onRefresh();
     }
     setSaving(false);
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const { error } = await supabase.from('overtime_requests').delete().eq('id', deleteTarget.id);
+    if (error) {
+      toast.error(language === 'ar' ? 'فشل الحذف' : 'Delete failed');
+    } else {
+      toast.success(language === 'ar' ? 'تم الحذف بنجاح' : 'Deleted successfully');
+      setDeleteTarget(null);
+      onRefresh();
+    }
+    setDeleting(false);
   };
 
   return (
@@ -707,7 +832,7 @@ const OvertimeContent = ({ overtime, summary, employeeId, onRefresh }: {
               <th className={cn("px-4 py-3 text-sm font-semibold text-foreground", isRTL ? "text-right" : "text-left")}>{t('leaveRecord.date')}</th>
               <th className={cn("px-4 py-3 text-sm font-semibold text-foreground", isRTL ? "text-right" : "text-left")}>{t('leaveRecord.reason')}</th>
               <th className={cn("px-4 py-3 text-sm font-semibold text-foreground", isRTL ? "text-right" : "text-left")}>{t('leaveRecord.status')}</th>
-              <th className="px-4 py-3 w-12"></th>
+              <th className="px-4 py-3 w-20"></th>
             </tr>
           </thead>
           <tbody>
@@ -720,9 +845,14 @@ const OvertimeContent = ({ overtime, summary, employeeId, onRefresh }: {
                   <td className="px-4 py-3 text-sm text-foreground">{record.reason}</td>
                   <td className="px-4 py-3"><StatusBadge status={record.status} /></td>
                   <td className="px-4 py-3">
-                    <Button variant="ghost" size="icon" className="h-7 w-7 text-primary" onClick={() => setEditData({ ...record })}>
-                      <Pencil className="h-3.5 w-3.5" />
-                    </Button>
+                    <div className="flex items-center gap-1">
+                      <Button variant="ghost" size="icon" className="h-7 w-7 text-primary" aria-label={language === 'ar' ? 'تعديل' : 'Edit'} onClick={() => setEditData({ ...record })}>
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" aria-label={language === 'ar' ? 'حذف' : 'Delete'} onClick={() => setDeleteTarget(record)}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))
@@ -763,6 +893,17 @@ const OvertimeContent = ({ overtime, summary, employeeId, onRefresh }: {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <DeleteConfirmDialog
+        open={!!deleteTarget}
+        deleting={deleting}
+        title={language === 'ar' ? 'حذف اليوم الإضافي' : 'Delete Extra Day'}
+        description={language === 'ar'
+          ? `هل أنت متأكد من حذف اليوم الإضافي بتاريخ ${deleteTarget ? formatDate(deleteTarget.date) : ''}؟`
+          : `Are you sure you want to delete the extra day on ${deleteTarget ? formatDate(deleteTarget.date) : ''}?`}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+      />
     </div>
   );
 };
