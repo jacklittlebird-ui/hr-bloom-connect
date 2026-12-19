@@ -1,4 +1,5 @@
 # Roadmap
+- [ ] إضافة جدول تفاصيل سيارات المحطات داخل إدارة السيارات مع البحث وفلتر المحطة، والتحقق من عرضه.
 - [x] التصاريح: إظهار النشطين وتحت التعيين في جميع قوائم الاختيار ونموذجي الطباعة؛ نجحت 10 اختبارات، والتحقق بحساب المستخدم في قطاع الأمن وأمن المواني وهيئة الميناء والنموذجين، والبناء سليم. لم تُعدل بيانات تصاريح محفوظة.
 - [x] January 2026 HB leave upload: saved 59 approved annual `***` days for 23 employees (57 Saturdays plus 1 January for emp0106 and emp0566), Saturdays first; verified zero attendance, overnight-work, leave, mission, holiday or pre-hire overlaps, negative balances, used mismatches and notifications. Batch: 2026-12-16 11:25:21.811958+00.
 - [ ] January 2026 HB remaining 22 days for eight employees — awaiting the user's choice between leaving them unsaved or increasing annual entitlement by the shortfall: emp0075 2, emp0172 2, emp0174 1, emp0182 3, emp0745 3, emp0876 1, emp1339 8, emp1476 2.

@@ -8,6 +8,7 @@ import { VehicleRegistry } from '@/components/vehicles/VehicleRegistry';
 import { VehicleLicenseTracking } from '@/components/vehicles/VehicleLicenseTracking';
 import { VehicleMaintenance } from '@/components/vehicles/VehicleMaintenance';
 import { FleetByStation } from '@/components/vehicles/FleetByStation';
+import { StationVehiclesTable } from '@/components/vehicles/StationVehiclesTable';
 import { LicenseAlerts } from '@/components/vehicles/LicenseAlerts';
 import { VehicleReports } from '@/components/vehicles/VehicleReports';
 import { VehicleLetters } from '@/components/vehicles/VehicleLetters';
@@ -42,6 +43,7 @@ const Vehicles = () => {
 
   const tabs = [
     { id: 'by-station', label: isAr ? 'سيارات لكل محطة' : 'Vehicles per Station' },
+    { id: 'station-table', label: isAr ? 'جدول سيارات المحطات' : 'Station vehicles table' },
     { id: 'letters', label: isAr ? 'خطابات سيارات' : 'Vehicle Letters' },
 
     { id: 'reports', label: isAr ? 'التقارير' : 'Reports' },
@@ -93,6 +95,7 @@ const Vehicles = () => {
         </TabsList>
 
         <TabsContent value="by-station"><div className="overflow-y-auto overflow-x-auto rounded-md border bg-card/40 p-2 sm:p-3" style={{ maxHeight: 'calc(100dvh - 280px)' }} dir={isRTL ? 'rtl' : 'ltr'}><FleetByStation key={`fbs-${refreshKey}`} /></div></TabsContent>
+        <TabsContent value="station-table"><StationVehiclesTable key={`station-table-${refreshKey}`} /></TabsContent>
         <TabsContent value="letters"><div className="overflow-y-auto overflow-x-auto rounded-md border bg-card/40 p-2 sm:p-3" style={{ maxHeight: 'calc(100dvh - 280px)' }} dir={isRTL ? 'rtl' : 'ltr'}><VehicleLetters key={`vlt-${refreshKey}`} /></div></TabsContent>
         <TabsContent value="reports"><div className="overflow-y-auto overflow-x-auto rounded-md border bg-card/40 p-2 sm:p-3" style={{ maxHeight: 'calc(100dvh - 280px)' }} dir={isRTL ? 'rtl' : 'ltr'}><VehicleReports key={`vrep-${refreshKey}`} /></div></TabsContent>
 
